@@ -34,8 +34,9 @@ export async function withSession<T>(
 ): Promise<T> {
   const credentials = options.store.require();
   const browser = await launchBrowser({ headed: options.headed });
-  // A belépési lépésekről SOHA nincs diagnosztika: a kitöltött mezők értéke
-  // bekerülne a képernyőképbe. A capture csak sikeres belépés után él.
+  // INVARIANT: kitöltött belépőmezőről soha nincs képernyőkép vagy aria-snapshot.
+  // Capture csak sikeres belépés után, vagy a titkok begépelése előtti,
+  // capturable-nek jelölt hibánál (src/kau/login.ts). Lásd AGENTS.md, Invariánsok.
   let loggedIn = false;
   try {
     await loginToKau(
