@@ -88,9 +88,9 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
 - **Postafiók-elszigetelés**: minden API-hívás `address-id` fejléce egyezik a kért
   postafiókéval; eltérésnél 4-es kód, mert más postafiók iratai jönnének (`apiHeaders`,
   `src/tarhely/api.ts`; `test/api.test.ts`).
-- **Zip**: kilépő vagy abszolút útnál, 2000-nél több bejegyzésnél vagy 200 MB fölötti
+- **Zip**: kilépő, abszolút vagy ütköző fájlútvonalnál, 2000-nél több bejegyzésnél vagy 200 MB fölötti
   kibontott méretnél a kibontás leáll (`src/extract.ts`). A `test/extract.test.ts` az
-  útvonal-szűrést és a 2000-es korlátot őrzi, a 200 MB-osat nem.
+  kiírás előtti útvonal- és ütközésvizsgálatot, valamint a 2000-es korlátot őrzi, a 200 MB-osat nem.
 
 ## Kódtérkép
 
