@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -201,6 +201,14 @@ describe("createReporter - debug capture", () => {
     writeFileSync(join(debugDir, "error.png"), "old", { mode: 0o644 });
     await reporter.capture(fakePage, "error");
     expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
+  });
+
+  it("tightens the mode of an existing debug directory", async () => {
+    const debugDir = join(tempDir(), "debug");
+    mkdirSync(debugDir, { mode: 0o755 });
+    const reporter = createReporter({ json: true, debugDir });
+    await reporter.capture(fakePage, "error");
+    expect(statSync(debugDir).mode & 0o777).toBe(0o700);
   });
 
   it("does not suggest uploading a screenshot to a public issue", () => {

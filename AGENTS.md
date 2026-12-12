@@ -9,9 +9,9 @@ leveleinek letöltése, csak olvasó módban.
 > futtatna, és az `init` annak adná át a belépőt. Helyben:
 > `pnpm install --frozen-lockfile && pnpm build`, majd `node dist/cli.js <parancs>`.
 > A CLI saját tanácsai (a `hint` és `detail` szövegek) a ténylegesen futó binárist írják:
-> `node <abszolút út>/cli.js …` (a `src/invocation.ts` képzi), `npx tarhely-cli …` csak akkor,
-> ha a CLI tényleg az npx gyorsítótárából fut. A Chromium-telepítés tanácsa a csomagolt
-> Playwright `cli.js`-ére mutat.
+> `node <abszolút út>/cli.js …` (a `src/invocation.ts` képzi; `npx tarhely-cli` közzétételig
+> sehol nem szerepel, az npx helyi klónt is az `_npx` gyorsítótárból futtat). A Chromium-telepítés
+> tanácsa a csomagolt Playwright `cli.js`-ére mutat.
 > A közzététel után ezt a bekezdést töröld (a többi helyet lásd: Ha ehhez nyúlsz, npm-kiadás).
 
 ## Olvasási sorrend
@@ -147,7 +147,7 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
    `cli.ts` mindig futtat, a logika a `main.ts`-ben él.
 9. **`require.resolve("playwright/cli")`.** Miért: a playwright nem exportálja ezt az
    útvonalat. Helyette: `dirname(require.resolve("playwright/package.json"))` + `cli.js`
-   (`src/commands/init.ts`).
+   (`playwrightCliPath` a `src/invocation.ts`-ben; az `init` és a Chromium-tanács is ezt hívja).
 10. **Az `erkezesiDatum` helyi időként olvasása.** Miért: nyári időszámításban két órát
     csúszik, rossz nap kerül a mappanévbe. Helyette: UTC-ben (`apiRow`). A teszt ezt nem
     fogja meg, mert a CI UTC-ben fut.

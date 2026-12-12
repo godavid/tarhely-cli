@@ -20,12 +20,9 @@ describe("invocationPrefix", () => {
     expect(invocationPrefix("/tmp/a$b/cli.js")).toBe('node "/tmp/a\\$b/cli.js"');
   });
 
-  it("uses npx only when the binary runs from the npx cache", () => {
-    expect(
-      invocationPrefix("/home/pelda/.npm/_npx/0123abcd/node_modules/tarhely-cli/dist/cli.js")
-    ).toBe("npx tarhely-cli");
-    expect(invocationPrefix("/home/pelda/_npx-clone/dist/cli.js")).toBe(
-      "node /home/pelda/_npx-clone/dist/cli.js"
+  it("never suggests the unpublished npm name, not even from the npx cache", () => {
+    expect(invocationPrefix("/home/pelda/.npm/_npx/0123abcd/node_modules/.bin/tarhely-cli")).toBe(
+      "node /home/pelda/.npm/_npx/0123abcd/node_modules/.bin/tarhely-cli"
     );
   });
 

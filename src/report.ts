@@ -4,7 +4,7 @@
 // Agent (`--json`): a stdout-ra EGYETLEN JSON-objektum a végén, a lépések
 // benne; a stderr csendes. Így a stdout mindig gépileg feldolgozható.
 
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Page } from "playwright";
@@ -15,8 +15,10 @@ import { assertOutDirNotCommittable } from "./outdir.js";
 
 /** Személyes adatot tartalmazhat: csak a tulajdonos olvashatja, meglévő fájlnál is. */
 function writePrivate(path: string, data: string | Uint8Array): void {
+  if (existsSync(path)) {
+    chmodSync(path, 0o600);
+  }
   writeFileSync(path, data, { mode: 0o600 });
-  chmodSync(path, 0o600);
 }
 
 export interface StepEntry {
@@ -99,8 +101,9 @@ export function createReporter(options: ReporterOptions): Reporter {
       try {
         // A kép és az aria-snapshot a belépés utáni lap leveleit mutathatja: csak git-őrrel
         // védett mappába, csak a tulajdonosnak olvashatóan íródik (AGENTS.md, Diagnosztika).
-        assertOutDirNotCommittable(options.debugDir);
+        assertOutDirNotCommittable(options.debugDir, "debug");
         mkdirSync(options.debugDir, { recursive: true, mode: 0o700 });
+        chmodSync(options.debugDir, 0o700);
         const png = await page.screenshot({ fullPage: true });
         writePrivate(join(options.debugDir, `${name}.png`), png);
         const aria = await page.locator("body").ariaSnapshot();

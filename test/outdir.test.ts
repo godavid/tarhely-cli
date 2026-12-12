@@ -44,6 +44,11 @@ describe("assertOutDirNotCommittable", () => {
     expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(TarhelyError);
   });
 
+  it("names the --debug-dir in the error for a debug directory", () => {
+    const repo = tempRepo();
+    expect(() => assertOutDirNotCommittable(join(repo, "debug"), "debug")).toThrow(/--debug-dir/);
+  });
+
   it("allows an ignored directory even before it exists", () => {
     const repo = tempRepo("/tarhely/\n");
     expect(() => assertOutDirNotCommittable(join(repo, "tarhely", "nested"))).not.toThrow();

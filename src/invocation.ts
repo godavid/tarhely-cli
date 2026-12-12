@@ -10,15 +10,15 @@ function shellQuote(value: string): string {
 }
 
 /**
- * `node <abszolút út>/cli.js`, vagy `npx tarhely-cli`, ha a CLI az npx gyorsítótárából fut
- * (az útvonalában `_npx` mappa van). Ismeretlen belépési fájlnál a klón alapútja.
+ * `node <abszolút út>/cli.js`. Szándékosan nincs `npx tarhely-cli` ág: az npx a helyi
+ * klónt és a GitHub-forrást is az `_npx` gyorsítótárból futtatja, a név pedig kiadatlan, így
+ * egy ilyen tanács az npm-regisztert, vagyis idegen kódot javasolna. A közzététel után a
+ * tulajdonos dönt arról, hogy visszakerül-e (AGENTS.md, npm-kiadás). Ismeretlen belépési
+ * fájlnál a klón alapútja.
  */
 export function invocationPrefix(argv1: string | undefined = process.argv[1]): string {
   if (argv1 === undefined || argv1 === "") {
     return "node dist/cli.js";
-  }
-  if (argv1.split(/[\\/]/).includes("_npx")) {
-    return "npx tarhely-cli";
   }
   return `node ${shellQuote(argv1)}`;
 }

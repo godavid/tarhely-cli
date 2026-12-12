@@ -22,9 +22,10 @@ illetve a klón mappájában `pnpm exec playwright install chromium`).
 > hasonló nevű csomagot: az `init` a felhasználó jelszavát és TOTP-seedjét kéri. Ha a
 > felhasználó forrásból telepítette ([README](https://github.com/godavid/tarhely-cli#readme),
 > „Állapot”), a lenti parancsokban az `npx tarhely-cli` helyére `node <a klón útja>/dist/cli.js`
-> kerül; a felhasználónak is így add tovább. A CLI saját `hint`/`detail` szövegei már a
-> ténylegesen futó binárist írják, azokat szó szerint továbbadhatod. Ha nem, ajánld fel a forrásból telepítést a
-> README szerint; az `init`-et akkor is a felhasználó futtassa.
+> kerül; a felhasználónak is így add tovább. Ha nem forrásból telepítette, ajánld fel a
+> forrásból telepítést a README szerint. A CLI saját `hint`/`detail` szövegei már a
+> ténylegesen futó binárist írják, azokat szó szerint továbbadhatod. Az `init`-et akkor is a
+> felhasználó futtassa.
 
 ## Aranyszabályok
 
