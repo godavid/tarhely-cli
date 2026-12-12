@@ -107,7 +107,8 @@ const LAYER_RULES: readonly LayerRule[] = [
       "report",
       "errors",
       "kau/totp",
-      "tarhely/api"
+      "tarhely/api",
+      "invocation"
     ],
     onlyNames: { browser: ["isChromiumInstalled"], "tarhely/api": ["TARHELY_URL"] }
   },
@@ -115,16 +116,18 @@ const LAYER_RULES: readonly LayerRule[] = [
     applies: (k) => k === "session",
     allow: ["browser", "kau/login", "tarhely/api", "report", "store/credentials", "errors"]
   },
-  { applies: (k) => k === "browser", allow: ["errors"] },
+  { applies: (k) => k === "browser", allow: ["errors", "invocation"] },
   { applies: (k) => k.startsWith("kau/"), allow: ["errors", "kau/*"] },
   {
     applies: (k) => k.startsWith("tarhely/"),
     allow: ["errors", "extract", "store/index", "tarhely/*"],
     allowTypeOnly: ["kau/login", "session"]
   },
-  { applies: (k) => k.startsWith("store/"), allow: ["errors"] },
-  { applies: (k) => k === "report", allow: ["errors"], allowTypeOnly: ["kau/login"] },
-  { applies: (k) => ["errors", "extract", "outdir", "prompt"].includes(k), allow: ["errors"] }
+  { applies: (k) => k.startsWith("store/"), allow: ["errors", "invocation"] },
+  { applies: (k) => k === "report", allow: ["errors", "outdir"], allowTypeOnly: ["kau/login"] },
+  { applies: (k) => k === "errors", allow: ["invocation"] },
+  { applies: (k) => k === "invocation", allow: [] },
+  { applies: (k) => ["extract", "outdir", "prompt"].includes(k), allow: ["errors"] }
 ];
 
 function matches(pattern: string, target: string): boolean {

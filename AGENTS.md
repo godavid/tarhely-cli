@@ -103,12 +103,12 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 | Terület | Feladat | Importálhat | Tilos / egyedüli gazda |
 |---|---|---|---|
 | `src/cli.ts`, `src/main.ts` | bin-belépés; `parseCli`, `USAGE`, diszpécser | `commands/*`, `report`, `errors`, `store/credentials` | – |
-| `src/commands/` | fájlonként egy parancs; kimenet a riporteren át | `session`, `store/credentials`, `tarhely/inbox`, `browser` (`isChromiumInstalled`), `outdir`, `prompt`, `report`, `errors`, `kau/totp`, `tarhely/api` (csak `TARHELY_URL`) | `kau/login`, saját böngésző, képernyőkép; `fetch` csak a `doctor` hálózati próbája |
+| `src/commands/` | fájlonként egy parancs; kimenet a riporteren át | `session`, `store/credentials`, `tarhely/inbox`, `browser` (`isChromiumInstalled`), `outdir`, `prompt`, `report`, `errors`, `kau/totp`, `tarhely/api` (csak `TARHELY_URL`), `invocation` | `kau/login`, saját böngésző, képernyőkép; `fetch` csak a `doctor` hálózati próbája |
 | `src/session.ts` | `withSession`: belépő, böngésző, KAÜ-belépés, API-fejlécek, diagnosztika | `browser`, `kau/login`, `tarhely/api`, `report`, `store/credentials`, `errors` | egyedül hívja a `loginToKau`-t és a `reporter.capture`-t |
-| `src/browser.ts` | Chromium, hálózati allowlist | `errors` | egyedül indít böngészőt (`chromium.launch`, `context.route`) |
+| `src/browser.ts` | Chromium, hálózati allowlist | `errors`, `invocation` | egyedül indít böngészőt (`chromium.launch`, `context.route`) |
 | `src/kau/` | KAÜ-belépés (`login.ts`), TOTP (`totp.ts`) | `errors`, egymás | `tarhely/`, `session`, `report`, `store/` |
 | `src/tarhely/` | portál-API (`api.ts`), postafiók-váltás (`mailbox.ts`), lista és letöltés (`inbox.ts`) | `errors`, `extract`, `store/index`, egymás; `kau/login` és `session` csak típusként | `browser`, `store/credentials`, `report`; lapon belüli `fetch` csak az `api.ts`-ben |
-| `src/store/` | belépő (`credentials.ts`), jegyzék (`index.ts`, `<out>/index.jsonl`) | `errors` | a belépőt csak a `credentials.ts` olvassa és írja |
+| `src/store/` | belépő (`credentials.ts`), jegyzék (`index.ts`, `<out>/index.jsonl`) | `errors`, `invocation` | a belépőt csak a `credentials.ts` olvassa és írja |
 | `src/report.ts` | JSON- és emberi kimenet, `--debug-dir` capture | `errors`, `outdir` (a capture előtti git-őr); `kau/login` csak típusként | JSON-t a stdout-ra csak ez ír |
 | `src/errors.ts`, `extract.ts`, `outdir.ts`, `prompt.ts` | kilépési kódok; zip; git-őr; terminál-bekérés | `errors`; az `errors` csak az `invocation`-t | – |
 | `src/invocation.ts` | a tanácsokban szereplő parancs-előtag a futó binárisból; Chromium-telepítés parancsa | csak Node-modulok | a `hint`/`detail` szövegekbe `npx tarhely-cli` vagy `npx playwright` nem kerülhet bedrótozva (`test/invocation.test.ts`) |
