@@ -26,24 +26,50 @@ function readSources(): Record<string, string> {
   return out;
 }
 
+// Komment csak sor elején vagy szóköz után kezdődhet: így a `"*/*"` (Accept-fejléc) vagy egy
+// `https://` nem nyel el kódot. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
 function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+  return source.replace(/(^|\s)\/\*[\s\S]*?\*\//g, "$1").replace(/(^|\s)\/\/.*$/gm, "$1");
 }
 
 interface ImportRef {
   readonly target: string;
   readonly typeOnly: boolean;
+  /** Az importált nevek (`*`: névtér- vagy dinamikus import, `default`: alapértelmezett). */
+  readonly names: readonly string[];
+}
+
+function importedNames(clause: string): string[] {
+  const braces = /\{([^}]*)\}/.exec(clause);
+  const names = (braces?.[1] ?? "")
+    .split(",")
+    .map(
+      (part) =>
+        part
+          .trim()
+          .replace(/^type\s+/, "")
+          .split(/\s+as\s+/)[0] ?? ""
+    )
+    .filter((name) => name !== "");
+  if (/\*/.test(clause)) names.push("*");
+  if (braces === null && !/\*/.test(clause)) names.push("default");
+  else if (braces !== null && /^\s*(type\s+)?[\w$]+\s*,/.test(clause)) names.push("default");
+  return names;
 }
 
 function importsOf(key: string, source: string): ImportRef[] {
   const code = stripComments(source);
   const refs: ImportRef[] = [];
-  const staticImport = /\b(import|export)\s+(type\s+)?[^;]*?\bfrom\s*"(\.[^"]*)"/g;
+  const staticImport = /\b(import|export)\s+(type\s+)?([^;]*?)\bfrom\s*"(\.[^"]*)"/g;
   for (const m of code.matchAll(staticImport)) {
-    refs.push({ target: resolveTarget(key, m[3] ?? ""), typeOnly: m[2] !== undefined });
+    refs.push({
+      target: resolveTarget(key, m[4] ?? ""),
+      typeOnly: m[2] !== undefined,
+      names: importedNames(m[3] ?? "")
+    });
   }
   for (const m of code.matchAll(/\bimport\s*\(\s*"(\.[^"]*)"/g)) {
-    refs.push({ target: resolveTarget(key, m[1] ?? ""), typeOnly: false });
+    refs.push({ target: resolveTarget(key, m[1] ?? ""), typeOnly: false, names: ["*"] });
   }
   return refs;
 }
@@ -58,6 +84,8 @@ interface LayerRule {
   readonly allow: readonly string[];
   /** Csak `import type`-pal importálható további modulok. */
   readonly allowTypeOnly?: readonly string[];
+  /** Cél modul -> az onnan értékként importálható nevek (a Kódtérkép szűkítései). */
+  readonly onlyNames?: Readonly<Record<string, readonly string[]>>;
 }
 
 const COMMAND_LAYER = ["commands/*", "report", "errors", "store/credentials"];
@@ -80,7 +108,8 @@ const LAYER_RULES: readonly LayerRule[] = [
       "errors",
       "kau/totp",
       "tarhely/api"
-    ]
+    ],
+    onlyNames: { browser: ["isChromiumInstalled"], "tarhely/api": ["TARHELY_URL"] }
   },
   {
     applies: (k) => k === "session",
@@ -137,6 +166,14 @@ function violations(sources: Record<string, string>): string[] {
           (ref.typeOnly && (rule.allowTypeOnly ?? []).some((p) => matches(p, ref.target)));
         if (!ok) {
           found.push(`${key} nem importálhatja: ${ref.target}${ref.typeOnly ? " (type)" : ""}`);
+          continue;
+        }
+        const limit = ref.typeOnly ? undefined : rule.onlyNames?.[ref.target];
+        const extra = limit === undefined ? [] : ref.names.filter((name) => !limit.includes(name));
+        if (extra.length > 0) {
+          found.push(
+            `${key} a ${ref.target}-ból csak ezt importálhatja: ${limit?.join(", ")} (${extra.join(", ")})`
+          );
         }
       }
     }
@@ -156,6 +193,13 @@ describe("module boundaries", () => {
   it("keeps every src module inside its layer and sole-owner rules", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(15);
     expect(violations(sources)).toEqual([]);
+  });
+
+  it("sees each owner's call, so the scanner is not blind", () => {
+    for (const call of CALL_RULES) {
+      const seen = call.onlyIn.some((key) => call.pattern.test(stripComments(sources[key] ?? "")));
+      expect(seen, `${call.what} nem található a gazdában: ${call.onlyIn.join(", ")}`).toBe(true);
+    }
   });
 
   it("flags a forbidden call added to a module that does not own it", () => {
@@ -184,12 +228,21 @@ describe("module boundaries", () => {
       ["store/index", 'import { redact } from "../report.js";'],
       ["browser", 'import { withSession } from "./session.js";'],
       ["report", 'import { withSession } from "./session.js";'],
-      ["tarhely/mailbox", 'import { withSession } from "../session.js";']
+      ["tarhely/mailbox", 'import { withSession } from "../session.js";'],
+      ["commands/list", 'import { launchBrowser } from "../browser.js";'],
+      ["commands/doctor", 'import { apiList } from "../tarhely/api.js";'],
+      ["commands/list", 'import * as browser from "../browser.js";']
     ];
     for (const [key, line] of cases) {
       const mutated = { ...sources, [key]: `${line}\n${sources[key]}` };
       expect(violations(mutated), `${key}: ${line}`).not.toEqual([]);
     }
+  });
+
+  it("does not let a `/*` inside a string swallow the code after it", () => {
+    const hidden = 'const accept = "*/*";\nawait page.screenshot();\nconst later = "/* x */";\n';
+    const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${hidden}` };
+    expect(violations(mutated).join("\n")).toContain("screenshot");
   });
 
   it("ignores forbidden words that only appear in comments", () => {
