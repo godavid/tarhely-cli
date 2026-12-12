@@ -70,6 +70,7 @@ export interface ParsedCli {
 }
 
 export function parseCli(args: readonly string[]): ParsedCli {
+  // A --no-extract miatt kell; a parseArgs allowNegative Node 20.16-tól és 22.4-től létezik.
   const { values, positionals } = parseArgs({
     args: [...args],
     options: OPTIONS,
