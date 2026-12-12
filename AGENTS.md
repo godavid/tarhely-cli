@@ -59,8 +59,10 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
 ## Invariánsok
 
 - **Hálózat**: a böngésző csak az `ALLOWED_HOSTS` hostjaira mehet: `kau.gov.hu`,
-  `*.kau.gov.hu`, `idp.gov.hu`, `tarhely.gov.hu`, `*.tarhely.gov.hu` (`src/browser.ts`,
-  `context.route`). Ez nem a teljes `*.gov.hu`, és az `idp.gov.hu` aldomainjei sincsenek
+  `*.kau.gov.hu`, `idp.gov.hu`, `tarhely.gov.hu`, `*.tarhely.gov.hu` (`src/browser.ts`):
+  a kéréseket a `context.route`, a WebSocket-kapcsolatokat a `context.routeWebSocket` szűri, a
+  Service Workert a `serviceWorkers: "block"` tiltja (a `context.route` a SW- és a
+  WebSocket-forgalmat nem látná). Ez nem a teljes `*.gov.hu`, és az `idp.gov.hu` aldomainjei sincsenek
   benne. A listát a `test/browser.test.ts` rögzíti; bővítése emberi döntés. Böngészőn kívül
   csak a `doctor` hálózati próbája (`TARHELY_URL`) és az `init` Chromium-letöltése megy ki.
 - **Csak olvasás**: a portál REST-hívásai a `src/tarhely/api.ts`-ben vannak:

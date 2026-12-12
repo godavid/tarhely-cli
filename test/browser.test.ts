@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ALLOWED_HOSTS, isAllowedHost } from "../src/browser.js";
 
 describe("ALLOWED_HOSTS", () => {
@@ -86,5 +86,114 @@ describe("isAllowedHost", () => {
 
   it("supports custom allowlist patterns", () => {
     expect(isAllowedHost("api.pelda.hu", ["*.pelda.hu"])).toBe(true);
+  });
+});
+
+describe("launchBrowser network guard", () => {
+  interface FakeRoute {
+    request(): { url(): string };
+    continue: ReturnType<typeof vi.fn>;
+    abort: ReturnType<typeof vi.fn>;
+  }
+  interface FakeWebSocket {
+    url(): string;
+    connectToServer: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+  }
+
+  async function launchWithFakes() {
+    const calls = {
+      contextOptions: undefined as Record<string, unknown> | undefined,
+      routeHandler: undefined as ((route: FakeRoute) => unknown) | undefined,
+      wsHandler: undefined as ((ws: FakeWebSocket) => unknown) | undefined
+    };
+    const context = {
+      route: vi.fn(async (_pattern: unknown, handler: (route: FakeRoute) => unknown) => {
+        calls.routeHandler = handler;
+      }),
+      routeWebSocket: vi.fn(async (_pattern: unknown, handler: (ws: FakeWebSocket) => unknown) => {
+        calls.wsHandler = handler;
+      }),
+      newPage: vi.fn(async () => ({}))
+    };
+    const browser = {
+      newContext: vi.fn(async (options: Record<string, unknown>) => {
+        calls.contextOptions = options;
+        return context;
+      }),
+      close: vi.fn(async () => {})
+    };
+    vi.resetModules();
+    vi.doMock("playwright", () => ({
+      chromium: {
+        executablePath: () => process.execPath,
+        launch: vi.fn(async () => browser)
+      }
+    }));
+    const { launchBrowser } = await import("../src/browser.js");
+    await launchBrowser();
+    return { calls, context };
+  }
+
+  function fakeRoute(url: string): FakeRoute {
+    return { request: () => ({ url: () => url }), continue: vi.fn(), abort: vi.fn() };
+  }
+
+  function fakeWebSocket(url: string): FakeWebSocket {
+    return { url: () => url, connectToServer: vi.fn(), close: vi.fn() };
+  }
+
+  afterEach(() => {
+    vi.doUnmock("playwright");
+    vi.resetModules();
+  });
+
+  it("registers a route that aborts non-allowlisted hosts", async () => {
+    const { calls, context } = await launchWithFakes();
+    expect(context.route).toHaveBeenCalledTimes(1);
+    const handler = calls.routeHandler;
+    expect(handler).toBeDefined();
+    const allowed = fakeRoute("https://tarhely.gov.hu/levelezes/");
+    handler?.(allowed);
+    expect(allowed.continue).toHaveBeenCalled();
+    expect(allowed.abort).not.toHaveBeenCalled();
+    for (const url of [
+      "https://evil.example/x",
+      "https://kau.gov.hu.evil.example/",
+      "https://192.0.2.1/"
+    ]) {
+      const blocked = fakeRoute(url);
+      handler?.(blocked);
+      expect(blocked.abort, url).toHaveBeenCalledWith("blockedbyclient");
+      expect(blocked.continue, url).not.toHaveBeenCalled();
+    }
+  });
+
+  it("blocks service workers", async () => {
+    const { calls } = await launchWithFakes();
+    expect(calls.contextOptions).toMatchObject({ serviceWorkers: "block" });
+  });
+
+  it("closes WebSocket connections to non-allowlisted hosts and proxies allowlisted ones", async () => {
+    const { calls, context } = await launchWithFakes();
+    expect(context.routeWebSocket).toHaveBeenCalledTimes(1);
+    const handler = calls.wsHandler;
+    expect(handler).toBeDefined();
+
+    const allowed = fakeWebSocket("wss://tarhely.gov.hu/socket");
+    handler?.(allowed);
+    expect(allowed.connectToServer).toHaveBeenCalled();
+    expect(allowed.close).not.toHaveBeenCalled();
+
+    for (const url of [
+      "wss://evil.example/socket",
+      "ws://127.0.0.1:9229/",
+      "wss://kau.gov.hu.evil.example/"
+    ]) {
+      const blocked = fakeWebSocket(url);
+      handler?.(blocked);
+      expect(blocked.close, url).toHaveBeenCalled();
+      expect(blocked.connectToServer, url).not.toHaveBeenCalled();
+    }
   });
 });

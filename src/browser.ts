@@ -58,14 +58,29 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
   });
   const context = await browser.newContext({
     locale: "hu-HU",
-    viewport: { width: 1600, height: 1000 }
+    viewport: { width: 1600, height: 1000 },
+    // A Service Worker kérései megkerülik a `context.route`-ot, ezért nem engedjük regisztrálni.
+    serviceWorkers: "block"
   });
+  // INVARIANT: a böngésző csak az `ALLOWED_HOSTS` hostjaira mehet. A kérések szűrője a
+  // `context.route`, a WebSocket-é a `context.routeWebSocket`, a Service Workeré a
+  // `serviceWorkers: "block"` fent: a három együtt zárja a hálózatot. Ez az egyetlen hely,
+  // ahol böngésző-hálózat szűrő él. Lásd AGENTS.md, Invariánsok, „Hálózat”.
   await context.route("**/*", (route) => {
     const host = new URL(route.request().url()).hostname;
     if (isAllowedHost(host)) {
       return route.continue();
     }
     return route.abort("blockedbyclient");
+  });
+  // A WebSocket-kapcsolatot a `context.route` nem látja. Az engedélyezett hostra a hívás
+  // átmegy a szerverig (a handler nélkül a Playwright nem kapcsolna), a többit lezárjuk.
+  await context.routeWebSocket(/.*/, (ws) => {
+    if (isAllowedHost(new URL(ws.url()).hostname)) {
+      ws.connectToServer();
+      return;
+    }
+    ws.close({ code: 1008, reason: "blockedbyclient" });
   });
   const page = await context.newPage();
   return {
