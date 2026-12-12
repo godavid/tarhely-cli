@@ -64,7 +64,12 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
   }
   const browser = await chromium.launch({
     headless: options.headed !== true,
-    args: ["--disable-dev-shm-usage", `--host-resolver-rules=${hostResolverRules()}`]
+    args: [
+      "--disable-dev-shm-usage",
+      `--host-resolver-rules=${hostResolverRules()}`,
+      // A WebRTC (STUN/TURN) UDP-forgalma IP-címre megy névfeloldás nélkül, a szabály nem fogja.
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+    ]
   });
   const context = await browser.newContext({
     locale: "hu-HU",

@@ -62,7 +62,7 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   `*.kau.gov.hu`, `idp.gov.hu`, `tarhely.gov.hu`, `*.tarhely.gov.hu` (`src/browser.ts`):
   a záró réteg a Chromium névfeloldója (`--host-resolver-rules`, `hostResolverRules()`: a
   listán kívüli host `~NOTFOUND`, így worker, Service Worker, WebSocket és átirányítás sem éri
-  el). Mellette a `context.route` a kéréseket, a `context.routeWebSocket` a WebSocketet szűri,
+  el; a WebRTC UDP-jét a `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` zárja). Mellette a `context.route` a kéréseket, a `context.routeWebSocket` a WebSocketet szűri,
   és `serviceWorkers: "block"` tiltja a Service Workert; ezek a Playwright-szűrők egy
   engedélyezett originen futó scriptből megkerülhetők, a névfeloldás nem
   (`test/browser-live.test.ts`, élő Chromiummal). Ez nem a teljes `*.gov.hu`, és az `idp.gov.hu` aldomainjei sincsenek

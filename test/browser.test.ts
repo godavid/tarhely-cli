@@ -191,6 +191,9 @@ describe("launchBrowser network guard", () => {
     const { calls } = await launchWithFakes();
     const rule = calls.launchOptions?.args?.find((arg) => arg.startsWith("--host-resolver-rules="));
     expect(rule).toBe(`--host-resolver-rules=${hostResolverRules()}`);
+    expect(calls.launchOptions?.args).toContain(
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+    );
   });
 
   it("blocks service workers", async () => {
