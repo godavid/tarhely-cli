@@ -148,8 +148,8 @@ const CALL_RULES: readonly CallRule[] = [
   { what: ".route(", pattern: /\.route(WebSocket)?\s*\(/, onlyIn: ["browser"] },
   { what: "screenshot", pattern: /\bscreenshot\b/, onlyIn: ["report"] },
   { what: "ariaSnapshot", pattern: /\bariaSnapshot\b/, onlyIn: ["report"] },
-  // A `doctor` hálózati próbája engedélyezett kivétel (AGENTS.md, Kódtérkép).
-  { what: "fetch(", pattern: /\bfetch\s*\(/, onlyIn: ["tarhely/api", "commands/doctor"] }
+  // A `doctor` hálózati próbája injektált `fetchImpl`-t hív, nem közvetlen `fetch(`-t.
+  { what: "fetch(", pattern: /\bfetch\s*\(/, onlyIn: ["tarhely/api"] }
 ];
 
 /** Az összes szabálysértés olvasható szövegként; üres, ha minden rendben. */

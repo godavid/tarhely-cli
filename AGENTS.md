@@ -112,8 +112,11 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 | `src/index.ts` | könyvtári újraexport | bármit | ami innen kimegy, nyilvános API |
 | `test/` | vitest, szintetikus fixture | `src/*` | valódi portál, belépő, hálózat |
 
-A táblát és a `test/boundaries.test.ts` szabályait együtt kell módosítani: a teszt az egyedüli
-gazdákat és az importtilalmakat a forrásszövegen kényszeríti.
+A táblát és a `test/boundaries.test.ts` szabályait együtt kell módosítani. A teszt a forrásszövegen
+őrzi a relatív importok tilalmait, valamint azt, hogy a `loginToKau`, a `.capture(`, a
+`chromium.launch`, a `.route(`, a `screenshot`, az `ariaSnapshot` és a közvetlen `fetch(` csak az
+egyedüli gazdában fordul elő. Nem őrzi: a JSON-kimenet és a belépő olvasásának egyedüli gazdáját,
+a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fetch`-hívást.
 
 ## Ismert csapdák (a legdrágább elöl)
 
