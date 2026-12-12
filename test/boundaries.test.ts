@@ -1,0 +1,202 @@
+// A Kódtérkép (AGENTS.md) rétegszabályait és az egyedüli gazdákat a forrásszövegen
+// őrzi: új import vagy hívás ne kerülhesse meg a withSession/report/browser/api
+// rétegeket. Szöveges ellenőrzés, nincs hozzá lint-eszköz; a komment nem számít.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, posix, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const srcDir = resolve(import.meta.dirname, "../src");
+
+/** `src`-hez viszonyított modulkulcs `.ts` nélkül, pl. `tarhely/api`. */
+function readSources(): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.name.endsWith(".ts")) {
+        const key = relative(srcDir, full).split("\\").join("/").replace(/\.ts$/, "");
+        out[key] = readFileSync(full, "utf8");
+      }
+    }
+  };
+  walk(srcDir);
+  return out;
+}
+
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+}
+
+interface ImportRef {
+  readonly target: string;
+  readonly typeOnly: boolean;
+}
+
+function importsOf(key: string, source: string): ImportRef[] {
+  const code = stripComments(source);
+  const refs: ImportRef[] = [];
+  const staticImport = /\b(import|export)\s+(type\s+)?[^;]*?\bfrom\s*"(\.[^"]*)"/g;
+  for (const m of code.matchAll(staticImport)) {
+    refs.push({ target: resolveTarget(key, m[3] ?? ""), typeOnly: m[2] !== undefined });
+  }
+  for (const m of code.matchAll(/\bimport\s*\(\s*"(\.[^"]*)"/g)) {
+    refs.push({ target: resolveTarget(key, m[1] ?? ""), typeOnly: false });
+  }
+  return refs;
+}
+
+function resolveTarget(key: string, specifier: string): string {
+  return posix.join(dirname(key), specifier).replace(/\.js$/, "");
+}
+
+interface LayerRule {
+  readonly applies: (key: string) => boolean;
+  /** Értékként is importálható modulok (pontos kulcs vagy `mappa/*`). */
+  readonly allow: readonly string[];
+  /** Csak `import type`-pal importálható további modulok. */
+  readonly allowTypeOnly?: readonly string[];
+}
+
+const COMMAND_LAYER = ["commands/*", "report", "errors", "store/credentials"];
+
+// Sorrend: az első illeszkedő szabály dönt. Az `index.ts` bármit importálhat.
+const LAYER_RULES: readonly LayerRule[] = [
+  { applies: (k) => k === "index", allow: ["*"] },
+  { applies: (k) => k === "cli", allow: ["main", ...COMMAND_LAYER] },
+  { applies: (k) => k === "main", allow: COMMAND_LAYER },
+  {
+    applies: (k) => k.startsWith("commands/"),
+    allow: [
+      "session",
+      "store/credentials",
+      "tarhely/inbox",
+      "browser",
+      "outdir",
+      "prompt",
+      "report",
+      "errors",
+      "kau/totp",
+      "tarhely/api"
+    ]
+  },
+  {
+    applies: (k) => k === "session",
+    allow: ["browser", "kau/login", "tarhely/api", "report", "store/credentials", "errors"]
+  },
+  { applies: (k) => k === "browser", allow: ["errors"] },
+  { applies: (k) => k.startsWith("kau/"), allow: ["errors", "kau/*"] },
+  {
+    applies: (k) => k.startsWith("tarhely/"),
+    allow: ["errors", "extract", "store/index", "tarhely/*"],
+    allowTypeOnly: ["kau/login", "session"]
+  },
+  { applies: (k) => k.startsWith("store/"), allow: ["errors"] },
+  { applies: (k) => k === "report", allow: ["errors"], allowTypeOnly: ["kau/login"] },
+  { applies: (k) => ["errors", "extract", "outdir", "prompt"].includes(k), allow: ["errors"] }
+];
+
+function matches(pattern: string, target: string): boolean {
+  if (pattern === "*") {
+    return true;
+  }
+  return pattern.endsWith("/*") ? target.startsWith(pattern.slice(0, -1)) : target === pattern;
+}
+
+interface CallRule {
+  readonly what: string;
+  readonly pattern: RegExp;
+  /** Azok a modulok, ahol a minta előfordulhat. */
+  readonly onlyIn: readonly string[];
+}
+
+const CALL_RULES: readonly CallRule[] = [
+  { what: "loginToKau", pattern: /\bloginToKau\s*\(/, onlyIn: ["session", "kau/login"] },
+  { what: ".capture(", pattern: /\.capture\s*\(/, onlyIn: ["session"] },
+  { what: "chromium.launch", pattern: /\bchromium\s*\.\s*launch\b/, onlyIn: ["browser"] },
+  { what: ".route(", pattern: /\.route(WebSocket)?\s*\(/, onlyIn: ["browser"] },
+  { what: "screenshot", pattern: /\bscreenshot\b/, onlyIn: ["report"] },
+  { what: "ariaSnapshot", pattern: /\bariaSnapshot\b/, onlyIn: ["report"] },
+  // A `doctor` hálózati próbája engedélyezett kivétel (AGENTS.md, Kódtérkép).
+  { what: "fetch(", pattern: /\bfetch\s*\(/, onlyIn: ["tarhely/api", "commands/doctor"] }
+];
+
+/** Az összes szabálysértés olvasható szövegként; üres, ha minden rendben. */
+function violations(sources: Record<string, string>): string[] {
+  const found: string[] = [];
+  for (const [key, source] of Object.entries(sources)) {
+    const rule = LAYER_RULES.find((r) => r.applies(key));
+    if (rule === undefined) {
+      found.push(`${key}: nincs rétegszabály (vegyél fel egyet a test/boundaries.test.ts-ben)`);
+    } else {
+      for (const ref of importsOf(key, source)) {
+        const ok =
+          rule.allow.some((p) => matches(p, ref.target)) ||
+          (ref.typeOnly && (rule.allowTypeOnly ?? []).some((p) => matches(p, ref.target)));
+        if (!ok) {
+          found.push(`${key} nem importálhatja: ${ref.target}${ref.typeOnly ? " (type)" : ""}`);
+        }
+      }
+    }
+    const code = stripComments(source);
+    for (const call of CALL_RULES) {
+      if (call.pattern.test(code) && !call.onlyIn.includes(key)) {
+        found.push(`${key}: ${call.what} csak itt lehet: ${call.onlyIn.join(", ")}`);
+      }
+    }
+  }
+  return found;
+}
+
+describe("module boundaries", () => {
+  const sources = readSources();
+
+  it("keeps every src module inside its layer and sole-owner rules", () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(15);
+    expect(violations(sources)).toEqual([]);
+  });
+
+  it("flags a forbidden call added to a module that does not own it", () => {
+    const cases: [string, string, string][] = [
+      ["session", "await chromium.launch({ headless: true });", "chromium.launch"],
+      ["tarhely/inbox", "await loginToKau(page, options, step);", "loginToKau"],
+      ["tarhely/inbox", "await reporter.capture(page, 'x');", ".capture("],
+      ["commands/list", "await page.screenshot({ path: 'x.png' });", "screenshot"],
+      ["kau/login", "await page.locator('body').ariaSnapshot();", "ariaSnapshot"],
+      ["session", "await context.route('**/*', () => {});", ".route("],
+      ["tarhely/inbox", "await fetch('/x');", "fetch("],
+      ["browser", "await fetch('/x');", "fetch("]
+    ];
+    for (const [key, line, what] of cases) {
+      const mutated = { ...sources, [key]: `${sources[key]}\n${line}\n` };
+      expect(violations(mutated).join("\n"), `${key}: ${line}`).toContain(what);
+    }
+  });
+
+  it("flags a forbidden import added to a module", () => {
+    const cases: [string, string][] = [
+      ["tarhely/api", 'import { chromium } from "../browser.js";'],
+      ["tarhely/inbox", 'import { createCredentialStore } from "../store/credentials.js";'],
+      ["commands/list", 'import { loginToKau } from "../kau/login.js";'],
+      ["kau/login", 'import { withSession } from "../session.js";'],
+      ["store/index", 'import { redact } from "../report.js";'],
+      ["browser", 'import { withSession } from "./session.js";'],
+      ["report", 'import { withSession } from "./session.js";'],
+      ["tarhely/mailbox", 'import { withSession } from "../session.js";']
+    ];
+    for (const [key, line] of cases) {
+      const mutated = { ...sources, [key]: `${line}\n${sources[key]}` };
+      expect(violations(mutated), `${key}: ${line}`).not.toEqual([]);
+    }
+  });
+
+  it("ignores forbidden words that only appear in comments", () => {
+    const mutated = {
+      ...sources,
+      "tarhely/inbox": `// await fetch(x); chromium.launch\n/* screenshot */\n${sources["tarhely/inbox"]}`
+    };
+    expect(violations(mutated)).toEqual([]);
+  });
+});
