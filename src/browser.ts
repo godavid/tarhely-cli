@@ -25,6 +25,16 @@ export function isAllowedHost(host: string, allowed: readonly string[] = ALLOWED
   );
 }
 
+/**
+ * Chromium-kapcsoló: a névfeloldó a listán kívüli hosztra `~NOTFOUND`-ot ad, ezért semmilyen
+ * csatorna (munkaszál, Service Worker, WebSocket, átirányítás, IP-literál) nem éri el. Ez a
+ * hálózat alsó rétege; a `context.route` és társai csak a szebb hibát és a második védelmet adják.
+ * Az `ALLOWED_HOSTS`-ból képződik, hogy egyetlen lista legyen.
+ */
+export function hostResolverRules(allowed: readonly string[] = ALLOWED_HOSTS): string {
+  return ["MAP * ~NOTFOUND", ...allowed.map((pattern) => `EXCLUDE ${pattern}`)].join(", ");
+}
+
 export interface BrowserSession {
   readonly browser: Browser;
   readonly context: BrowserContext;
@@ -54,18 +64,40 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
   }
   const browser = await chromium.launch({
     headless: options.headed !== true,
-    args: ["--disable-dev-shm-usage"]
+    args: [
+      "--disable-dev-shm-usage",
+      `--host-resolver-rules=${hostResolverRules()}`,
+      // A WebRTC (STUN/TURN) UDP-forgalma IP-címre megy névfeloldás nélkül, a szabály nem fogja.
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+    ]
   });
   const context = await browser.newContext({
     locale: "hu-HU",
-    viewport: { width: 1600, height: 1000 }
+    viewport: { width: 1600, height: 1000 },
+    // A Service Worker kérései megkerülik a `context.route`-ot, ezért nem engedjük regisztrálni.
+    serviceWorkers: "block"
   });
+  // INVARIANT: a böngésző csak az `ALLOWED_HOSTS` hostjaira mehet. A záró réteg a Chromium
+  // névfeloldója (`--host-resolver-rules`, fent): a Playwright-szűrők (`context.route` a
+  // kérésekre, `context.routeWebSocket` a WebSocketre, `serviceWorkers: "block"`) megkerülhetők
+  // egy engedélyezett originen futó scriptből (worker, a Service Worker prototípusa), a
+  // névfeloldás nem. Ez az egyetlen hely, ahol böngésző-hálózati szűrő él.
+  // Lásd AGENTS.md, Invariánsok, „Hálózat”.
   await context.route("**/*", (route) => {
     const host = new URL(route.request().url()).hostname;
     if (isAllowedHost(host)) {
       return route.continue();
     }
     return route.abort("blockedbyclient");
+  });
+  // A WebSocket-kapcsolatot a `context.route` nem látja. Az engedélyezett hostra a hívás
+  // átmegy a szerverig (a handler nélkül a Playwright nem kapcsolna), a többit lezárjuk.
+  await context.routeWebSocket(/.*/, (ws) => {
+    if (isAllowedHost(new URL(ws.url()).hostname)) {
+      ws.connectToServer();
+      return;
+    }
+    ws.close({ code: 1008, reason: "blockedbyclient" });
   });
   const page = await context.newPage();
   return {
