@@ -1,6 +1,6 @@
 // A CLI saját tanácsaiban szereplő parancsok előtagja: a ténylegesen futó binárisból
 // képződik, nem bedrótozott csomagnévből. A kiadatlan (vagy később idegenek kezén lévő)
-// `npx tarhely-cli` így sehol nem kerül a kimenetbe, csak ott, ahol tényleg azzal indult.
+// `npx tarhely-cli` így sehol nem kerül a kimenetbe.
 
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";

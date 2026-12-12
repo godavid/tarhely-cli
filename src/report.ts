@@ -103,7 +103,6 @@ export function createReporter(options: ReporterOptions): Reporter {
         // védett mappába, csak a tulajdonosnak olvashatóan íródik (AGENTS.md, Diagnosztika).
         assertOutDirNotCommittable(options.debugDir, "debug");
         mkdirSync(options.debugDir, { recursive: true, mode: 0o700 });
-        chmodSync(options.debugDir, 0o700);
         const png = await page.screenshot({ fullPage: true });
         writePrivate(join(options.debugDir, `${name}.png`), png);
         const aria = await page.locator("body").ariaSnapshot();
