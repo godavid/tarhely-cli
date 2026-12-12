@@ -19,21 +19,26 @@ export interface DoctorCheck {
   readonly detail: string;
 }
 
-const MIN_NODE_MAJOR = 20;
+/** Támogatott Node: 20.x >= 20.16, 22.x >= 22.4, >= 23 (egyezik a package.json engines-szel). */
+export function isSupportedNode(version: string): boolean {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  if (major === 20) return minor >= 16;
+  if (major === 22) return minor >= 4;
+  return major >= 23;
+}
 
 export async function runDoctor(options: DoctorOptions): Promise<number> {
   const { reporter, store } = options;
   const checks: DoctorCheck[] = [];
 
   const nodeVersion = options.nodeVersion ?? process.versions.node;
-  const major = Number(nodeVersion.split(".")[0]);
+  const nodeOk = isSupportedNode(nodeVersion);
   checks.push({
     name: "node",
-    ok: major >= MIN_NODE_MAJOR,
-    detail:
-      major >= MIN_NODE_MAJOR
-        ? `v${nodeVersion}`
-        : `v${nodeVersion} — legalább Node ${MIN_NODE_MAJOR} kell`
+    ok: nodeOk,
+    detail: nodeOk
+      ? `v${nodeVersion}`
+      : `v${nodeVersion} — Node 20.16 vagy újabb kell (a 22-es ágon 22.4 vagy újabb)`
   });
 
   const chromium = isChromiumInstalled();

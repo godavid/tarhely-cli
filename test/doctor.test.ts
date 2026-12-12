@@ -1,6 +1,11 @@
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { type DoctorCheck, maskUsername, runDoctor } from "../src/commands/doctor.js";
+import {
+  type DoctorCheck,
+  isSupportedNode,
+  maskUsername,
+  runDoctor
+} from "../src/commands/doctor.js";
 import { EXIT_CODES, TarhelyError } from "../src/errors.js";
 import { createReporter } from "../src/report.js";
 import type { CredentialStore } from "../src/store/credentials.js";
@@ -60,6 +65,22 @@ describe("maskUsername", () => {
   });
 });
 
+describe("isSupportedNode", () => {
+  it.each(["20.16.0", "20.19.4", "22.4.0", "22.12.1", "23.0.0", "24.0.0", "26.13.1"])(
+    "accepts %s",
+    (version) => {
+      expect(isSupportedNode(version)).toBe(true);
+    }
+  );
+
+  it.each(["18.20.0", "20.0.0", "20.15.1", "21.7.0", "22.0.0", "22.3.0"])(
+    "rejects %s",
+    (version) => {
+      expect(isSupportedNode(version)).toBe(false);
+    }
+  );
+});
+
 describe("runDoctor", () => {
   it("returns exit code 2 when credentials are missing", async () => {
     const stdout = createMemoryStream();
@@ -68,7 +89,7 @@ describe("runDoctor", () => {
       store: createFakeStore(null),
       reporter,
       fetchImpl: async () => new Response(null, { status: 302 }),
-      nodeVersion: "22.0.0"
+      nodeVersion: "22.4.0"
     });
     expect(code).toBe(EXIT_CODES.noCredentials);
   });
@@ -80,13 +101,13 @@ describe("runDoctor", () => {
       store: createFakeStore(null),
       reporter,
       fetchImpl: async () => new Response(null, { status: 302 }),
-      nodeVersion: "22.0.0"
+      nodeVersion: "22.4.0"
     });
     const parsed = JSON.parse(stdout.output) as { checks: DoctorCheck[] };
     expect(parsed.checks.find((check) => check.name === "belepo")?.ok).toBe(false);
   });
 
-  it("marks node check as not ok when nodeVersion is below 20", async () => {
+  it("marks node check as not ok when nodeVersion is unsupported", async () => {
     const stdout = createMemoryStream();
     const reporter = createReporter({ json: true, debugDir: null, stdout: stdout.stream });
     await runDoctor({
@@ -103,7 +124,7 @@ describe("runDoctor", () => {
     expect(parsed.checks.find((check) => check.name === "node")?.ok).toBe(false);
   });
 
-  it("marks node check as ok when nodeVersion is 20 or higher", async () => {
+  it("marks node check as ok when nodeVersion is supported", async () => {
     const stdout = createMemoryStream();
     const reporter = createReporter({ json: true, debugDir: null, stdout: stdout.stream });
     await runDoctor({
@@ -114,7 +135,7 @@ describe("runDoctor", () => {
       }),
       reporter,
       fetchImpl: async () => new Response(null, { status: 302 }),
-      nodeVersion: "22.0.0"
+      nodeVersion: "22.4.0"
     });
     const parsed = JSON.parse(stdout.output) as { checks: DoctorCheck[] };
     expect(parsed.checks.find((check) => check.name === "node")?.ok).toBe(true);
@@ -131,7 +152,7 @@ describe("runDoctor", () => {
       }),
       reporter,
       fetchImpl: async () => new Response(null, { status: 302 }),
-      nodeVersion: "22.0.0"
+      nodeVersion: "22.4.0"
     });
     const parsed = JSON.parse(stdout.output) as { checks: DoctorCheck[] };
     expect(parsed.checks.find((check) => check.name === "halozat")?.ok).toBe(true);
@@ -150,7 +171,7 @@ describe("runDoctor", () => {
       fetchImpl: async () => {
         throw new Error("Hálózati hiba");
       },
-      nodeVersion: "22.0.0"
+      nodeVersion: "22.4.0"
     });
     const parsed = JSON.parse(stdout.output) as { checks: DoctorCheck[] };
     expect(parsed.checks.find((check) => check.name === "halozat")?.ok).toBe(false);
@@ -174,7 +195,7 @@ describe("runDoctor", () => {
       store: faultyStore,
       reporter,
       fetchImpl: async () => new Response(null, { status: 302 }),
-      nodeVersion: "22.0.0"
+      nodeVersion: "22.4.0"
     });
     const parsed = JSON.parse(stdout.output) as { checks: DoctorCheck[] };
     expect(parsed.checks.find((check) => check.name === "belepo")?.ok).toBe(false);

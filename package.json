@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20.16"
+    "node": "^20.16.0 || >=22.4.0"
   },
   "keywords": [
     "ugyfelkapu",
@@ -47,10 +47,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.14",
-    "@types/node": "^20.19.0",
+    "@types/node": "^22.12.0",
     "typescript": "^5.9.0",
     "vite": "^8.4.1",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.6.0"
 }
