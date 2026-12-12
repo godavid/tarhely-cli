@@ -47,7 +47,7 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   futtasd magadtól: az alap a szintetikus teszt (`test/`). Élő próba csak kifejezett kérésre,
   `--max`-szal és repón kívüli `--out` mappával. A `forget` törli a tárolt belépőt: az is csak
   kérésre. A `doctor` és a `--help` belépés nélkül fut, ezek szabadok.
-- **Fejlesztéshez**: `pnpm install --frozen-lockfile`. Helyben fókuszáltan ellenőrizz:
+- **Fejlesztéshez**: Node >= 22.12 kell (vite 8, vitest 5; a futásidőhöz >= 20.16 elég, a CI Node 22-n fut), `pnpm install --frozen-lockfile`. Helyben fókuszáltan ellenőrizz:
   `pnpm exec vitest run test/<fájlnév>.test.ts`, `pnpm exec biome check <fájl>`, típushibára
   az editor (LSP) diagnosztikája; a CLI-t `pnpm build` után `node dist/cli.js --help`-pel
   próbáld. A teljes kör a CI-ban fut (lásd Landolás és CI). A forrás `src/`, a tesztek `test/`.
@@ -90,7 +90,7 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   `src/tarhely/api.ts`; `test/api.test.ts`).
 - **Zip**: kilépő, abszolút vagy ütköző fájlútvonalnál, 2000-nél több bejegyzésnél vagy 200 MB fölötti
   kibontott méretnél a kibontás leáll (`src/extract.ts`). A `test/extract.test.ts` az
-  kiírás előtti útvonal- és ütközésvizsgálatot, valamint a 2000-es korlátot őrzi, a 200 MB-osat nem.
+  kiírás előtti útvonal- és ütközésvizsgálatot, valamint a 2000-es és a 200 MB-os korlátot őrzi.
 
 ## Kódtérkép
 
