@@ -73,6 +73,15 @@ function buildManyEntryZip(entryCount: number): Buffer {
   return Buffer.from(zipSync(files));
 }
 
+/** A központi jegyzék első bejegyzésének kibontott méretét (+24) átírja. */
+function declareUncompressedSize(zip: Buffer, size: number): Buffer {
+  const patched = Buffer.from(zip);
+  const directory = patched.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  expect(directory).toBeGreaterThanOrEqual(0);
+  patched.writeUInt32LE(size, directory + 24);
+  return patched;
+}
+
 describe("extractZip", () => {
   it.each(
     (
@@ -151,6 +160,20 @@ describe("extractZip", () => {
       "A zip bejegyzésszáma meghaladja a 2000-es korlátot."
     );
     expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it("rejects a zip whose declared uncompressed size exceeds 200 MB and writes no files", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
+    try {
+      const zip = Buffer.from(zipSync({ "irat.pdf": Buffer.from("tartalom") }));
+      const oversized = declareUncompressedSize(zip, 201 * 1024 * 1024);
+      expect(() => extractZip(oversized, tmpDir)).toThrow(
+        "A zip kibontott mérete meghaladja a 200 MB-os korlátot."
+      );
+      expect(fs.readdirSync(tmpDir)).toEqual([]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it("extracts a zip with exactly 2000 entries", () => {
