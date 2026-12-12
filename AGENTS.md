@@ -76,7 +76,9 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   eset ad képet: a titkok előtti, `capturable = true` hiba (`src/kau/login.ts`, a KAÜ-gomb
   lépése) és a sikeres belépés utáni hiba. A titkok begépelése és a sikeres belépés között
   soha. A belépés utáni kép és `.aria.yaml` a postafiók leveleit mutathatja; alapjoggal,
-  git-őr nélkül íródik, ezért nyilvános issue-ba csak kitakarva kerülhet. Teszt nem őrzi.
+  git-őr nélkül íródik, ezért nyilvános issue-ba csak kitakarva kerülhet. A
+  `test/boundaries.test.ts` azt őrzi, hogy a `screenshot` és az `ariaSnapshot` csak a
+  `report.ts`-ben, a `capture`-hívás csak a `session.ts`-ben él.
 - **Belépő**: csak a rendszer-kulcstartóban (service `tarhely-cli`, account `default`) vagy
   env-ben (`TARHELY_USERNAME`, `TARHELY_PASSWORD`, `TARHELY_TOTP_SEED`: mind a három vagy
   egyik sem, különben 2-es kód); fájlba vagy parancssori argumentumba soha
@@ -110,6 +112,12 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 | `src/errors.ts`, `extract.ts`, `outdir.ts`, `prompt.ts` | kilépési kódok; zip; git-őr; terminál-bekérés | `errors` | – |
 | `src/index.ts` | könyvtári újraexport | bármit | ami innen kimegy, nyilvános API |
 | `test/` | vitest, szintetikus fixture | `src/*` | valódi portál, belépő, hálózat |
+
+A táblát és a `test/boundaries.test.ts` szabályait együtt kell módosítani. A teszt a forrásszövegen
+őrzi a relatív importok tilalmait, valamint azt, hogy a `loginToKau`, a `.capture(`, a
+`chromium.launch`, a `.route(`, a `screenshot`, az `ariaSnapshot` és a közvetlen `fetch(` csak az
+egyedüli gazdában fordul elő. Nem őrzi: a JSON-kimenet és a belépő olvasásának egyedüli gazdáját,
+a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fetch`-hívást.
 
 ## Ismert csapdák (a legdrágább elöl)
 
