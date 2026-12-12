@@ -5,11 +5,13 @@ import {
   apiHeaders,
   apiList,
   apiRow,
+  assertReadOnlyEndpoint,
   downloadLetter,
   isNewLetter,
   type LetterRow,
   type MailboxRef,
   type PageLike,
+  readQuotaPercent,
   type SniffedState,
   sanitizeSuggestedFileName,
   slugify,
@@ -320,5 +322,79 @@ describe("downloadLetter", () => {
     await expect(
       downloadLetter(fakePage, testSniffed, testMailbox, "000000012026010100000001", "irat.pdf")
     ).rejects.toThrow("HTTP 404");
+  });
+});
+
+describe("read-only endpoint guard", () => {
+  it("rejects any endpoint outside the read-only allowlist", () => {
+    const forbidden: [string, string][] = [
+      ["POST", "/uzenet/torles/000000012026010100000001"],
+      ["DELETE", "/uzenet/beerkezett/000000012026010100000001"],
+      ["PUT", "/uzenet/beerkezett/000000012026010100000001"],
+      ["POST", "/uzenet/beerkezett/000000012026010100000001"],
+      ["GET", "/uzenetek/BEERKEZETT/kereses"],
+      ["POST", "/mailbox/details"],
+      ["GET", "/uzenet/beerkezett/"],
+      ["GET", "/uzenet/beerkezett/a/torles"],
+      ["GET", "/uzenet/beerkezett/../torles"],
+      ["GET", "/uzenet/letoltes/beerkezett/1?torles=1"],
+      ["GET", "/mailbox/reload"],
+      ["POST", "/uzenet/kuldes"]
+    ];
+    for (const [method, path] of forbidden) {
+      expect(() => assertReadOnlyEndpoint(method, path), `${method} ${path}`).toThrow(TarhelyError);
+    }
+  });
+
+  it("accepts the four read-only endpoints", () => {
+    assertReadOnlyEndpoint("POST", "/uzenetek/BEERKEZETT/kereses");
+    assertReadOnlyEndpoint("GET", "/uzenet/beerkezett/000000012026010100000001");
+    assertReadOnlyEndpoint("GET", "/uzenet/letoltes/beerkezett/000000012026010100000001");
+    assertReadOnlyEndpoint("GET", "/mailbox/details");
+  });
+
+  it("issues only allowlisted calls from apiList, apiDetail, downloadLetter and readQuotaPercent", async () => {
+    const calls: string[] = [];
+    const fakePage: PageLike = {
+      evaluate: async (_fn, request) => {
+        calls.push(`${request.method} ${request.path}`);
+        if (request.path.includes("/uzenetek/")) {
+          return { status: 200, body: { uzenetek: [], uzenetekSzama: 0 } };
+        }
+        if (request.path.includes("/letoltes/")) {
+          return {
+            status: 200,
+            contentType: "application/octet-stream",
+            body: Buffer.from("tartalom").toString("base64")
+          };
+        }
+        return { status: 200, body: {} };
+      }
+    };
+    const eid = "000000012026010100000001";
+    await apiList(fakePage, testSniffed, testMailbox);
+    await apiDetail(fakePage, testSniffed, testMailbox, eid);
+    await downloadLetter(fakePage, testSniffed, testMailbox, eid, "irat.pdf");
+    await readQuotaPercent(fakePage, testSniffed, testMailbox);
+    expect(calls).toEqual([
+      "POST /levelezes/api/uzenetek/BEERKEZETT/kereses",
+      `GET /levelezes/api/uzenet/beerkezett/${eid}`,
+      `GET /levelezes/api/uzenet/letoltes/beerkezett/${eid}`,
+      "GET /levelezes/api/mailbox/details"
+    ]);
+  });
+
+  it("does not send a call whose path fails the guard", async () => {
+    let sent = 0;
+    const fakePage: PageLike = {
+      evaluate: async () => {
+        sent += 1;
+        return { status: 200, body: {} };
+      }
+    };
+    await expect(apiDetail(fakePage, testSniffed, testMailbox, "a.b")).rejects.toThrow(
+      TarhelyError
+    );
+    expect(sent).toBe(0);
   });
 });

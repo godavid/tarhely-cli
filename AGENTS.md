@@ -68,8 +68,9 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   `POST /uzenetek/BEERKEZETT/kereses` (keresés), `GET /uzenet/beerkezett/{eid}`,
   `GET /uzenet/letoltes/beerkezett/{eid}`, `GET /mailbox/details`; a `/mailbox/reload`
   választ csak figyeli. A felületen csak postafiók-váltás és felugró ablak bezárása
-  történik (`src/tarhely/mailbox.ts`). Küldés, törlés, áthelyezés, címkézés tilos. Teszt
-  nem őrzi.
+  történik (`src/tarhely/mailbox.ts`). Küldés, törlés, áthelyezés, címkézés tilos. Az `apiRequest` az
+  `assertReadOnlyEndpoint` engedélylistájával (`READ_ONLY_ENDPOINTS`) kódból elutasítja a
+  többit; a `test/api.test.ts` őrzi, a lista bővítése emberi döntés.
 - **Diagnosztika**: képernyőkép és aria-snapshot csak a `withSession` hibaágán
   (`src/session.ts`), a `reporter.capture`-rel (`src/report.ts`), `--debug-dir` mellett. Két
   eset ad képet: a titkok előtti, `capturable = true` hiba (`src/kau/login.ts`, a KAÜ-gomb
@@ -127,7 +128,8 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
    allowlistről. Helyette: konkrét host, emberi jóváhagyással. A `test/browser.test.ts` őrzi.
 3. **REST-hívás az `apiRequest`-en kívül, vagy író végpont (küldés, törlés, áthelyezés).**
    Miért: a csomag ígérete a csak olvasás. Helyette: új hívás csak olvasó végponttal, a
-   `src/tarhely/api.ts` `apiCall`/`apiRequest` függvényén át.
+   `src/tarhely/api.ts` `apiCall`/`apiRequest` függvényén át, és az új végpont az engedélylistára
+   (`READ_ONLY_ENDPOINTS`) is kerüljön, emberi jóváhagyással.
 4. **Valódi név, törzsszám, érkeztetési szám vagy privát projektnév a repóban.** Miért:
    publikus repó, és a gitleaks ezeket nem fogja meg. Helyette: `Példa Kft.`, `12345678`,
    `000000012026010100000001`.
@@ -154,7 +156,8 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
   `skills/tarhely-cli/SKILL.md` és `README.md` ugyanabban a PR-ben.
 - **`ALLOWED_HOSTS`**: `test/browser.test.ts`, a host-lista ebben a fájlban, a `README.md`-ben
   és a `SKILL.md`-ben; emberi jóváhagyással.
-- **Portálhívás vagy felületi kattintás**: Invariánsok, „Csak olvasás”.
+- **Portálhívás vagy felületi kattintás**: Invariánsok, „Csak olvasás”; új olvasó végpont a
+  `READ_ONLY_ENDPOINTS` listába és a `test/api.test.ts` hívás-listájába is kerül.
 - **`skills/tarhely-cli/SKILL.md`**: a `main`-ről közvetlenül települ külső agentekhez
   (`npx skills add godavid/tarhely-cli`), ezért csak már működő viselkedést írj bele. A
   frontmatter Agent Skills-érvényes marad (`name: tarhely-cli`, egyezik a mappanévvel).
