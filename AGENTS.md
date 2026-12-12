@@ -8,11 +8,10 @@ leveleinek letöltése, csak olvasó módban.
 > javasolj `npx tarhely-cli …` vagy `npm install -g tarhely-cli` parancsot: idegen kódot
 > futtatna, és az `init` annak adná át a belépőt. Helyben:
 > `pnpm install --frozen-lockfile && pnpm build`, majd `node dist/cli.js <parancs>`.
-> A CLI saját tanácsai még `npx tarhely-cli …`-t írnak (az 1-es, 2-es és 3-as kód `hint`-je,
-> a `doctor` `belepo` ellenőrzésének `detail`-je, az `init` zárósora: `src/errors.ts`,
-> `src/store/credentials.ts`, `src/commands/doctor.ts`, `src/commands/init.ts`,
-> `src/browser.ts`). Ezeket ne add tovább szó szerint: közzétételig `node dist/cli.js …`
-> alakban mondd a felhasználónak.
+> A CLI saját tanácsai (a `hint` és `detail` szövegek) a ténylegesen futó binárist írják:
+> `node <abszolút út>/cli.js …` (a `src/invocation.ts` képzi), `npx tarhely-cli …` csak akkor,
+> ha a CLI tényleg az npx gyorsítótárából fut. A Chromium-telepítés tanácsa a csomagolt
+> Playwright `cli.js`-ére mutat.
 > A közzététel után ezt a bekezdést töröld (a többi helyet lásd: Ha ehhez nyúlsz, npm-kiadás).
 
 ## Olvasási sorrend
@@ -75,8 +74,10 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   (`src/session.ts`), a `reporter.capture`-rel (`src/report.ts`), `--debug-dir` mellett. Két
   eset ad képet: a titkok előtti, `capturable = true` hiba (`src/kau/login.ts`, a KAÜ-gomb
   lépése) és a sikeres belépés utáni hiba. A titkok begépelése és a sikeres belépés között
-  soha. A belépés utáni kép és `.aria.yaml` a postafiók leveleit mutathatja; alapjoggal,
-  git-őr nélkül íródik, ezért nyilvános issue-ba csak kitakarva kerülhet. A
+  soha. A belépés utáni kép és `.aria.yaml` a postafiók leveleit mutathatja: a capture előtt
+  az `assertOutDirNotCommittable` őrzi a `--debug-dir` mappát (git-munkafán belüli, nem
+  ignorált mappába nem ír), a mappa `0700`, a fájlok `0600` joggal jönnek létre
+  (`test/report.test.ts`). Nyilvános issue-ba csak kitakarva kerülhet. A
   `test/boundaries.test.ts` azt őrzi, hogy a `screenshot` és az `ariaSnapshot` csak a
   `report.ts`-ben, a `capture`-hívás csak a `session.ts`-ben él.
 - **Belépő**: csak a rendszer-kulcstartóban (service `tarhely-cli`, account `default`) vagy
@@ -108,8 +109,9 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 | `src/kau/` | KAÜ-belépés (`login.ts`), TOTP (`totp.ts`) | `errors`, egymás | `tarhely/`, `session`, `report`, `store/` |
 | `src/tarhely/` | portál-API (`api.ts`), postafiók-váltás (`mailbox.ts`), lista és letöltés (`inbox.ts`) | `errors`, `extract`, `store/index`, egymás; `kau/login` és `session` csak típusként | `browser`, `store/credentials`, `report`; lapon belüli `fetch` csak az `api.ts`-ben |
 | `src/store/` | belépő (`credentials.ts`), jegyzék (`index.ts`, `<out>/index.jsonl`) | `errors` | a belépőt csak a `credentials.ts` olvassa és írja |
-| `src/report.ts` | JSON- és emberi kimenet, `--debug-dir` capture | `errors`; `kau/login` csak típusként | JSON-t a stdout-ra csak ez ír |
-| `src/errors.ts`, `extract.ts`, `outdir.ts`, `prompt.ts` | kilépési kódok; zip; git-őr; terminál-bekérés | `errors` | – |
+| `src/report.ts` | JSON- és emberi kimenet, `--debug-dir` capture | `errors`, `outdir` (a capture előtti git-őr); `kau/login` csak típusként | JSON-t a stdout-ra csak ez ír |
+| `src/errors.ts`, `extract.ts`, `outdir.ts`, `prompt.ts` | kilépési kódok; zip; git-őr; terminál-bekérés | `errors`; az `errors` csak az `invocation`-t | – |
+| `src/invocation.ts` | a tanácsokban szereplő parancs-előtag a futó binárisból; Chromium-telepítés parancsa | csak Node-modulok | a `hint`/`detail` szövegekbe `npx tarhely-cli` vagy `npx playwright` nem kerülhet bedrótozva (`test/invocation.test.ts`) |
 | `src/index.ts` | könyvtári újraexport | bármit | ami innen kimegy, nyilvános API |
 | `test/` | vitest, szintetikus fixture | `src/*` | valódi portál, belépő, hálózat |
 

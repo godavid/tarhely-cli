@@ -2,6 +2,7 @@
 
 import { isChromiumInstalled } from "../browser.js";
 import { EXIT_CODES, TarhelyError } from "../errors.js";
+import { chromiumInstallCommand, invocationPrefix } from "../invocation.js";
 import type { Reporter } from "../report.js";
 import type { CredentialStore } from "../store/credentials.js";
 import { TARHELY_URL } from "../tarhely/api.js";
@@ -38,14 +39,14 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
     ok: nodeOk,
     detail: nodeOk
       ? `v${nodeVersion}`
-      : `v${nodeVersion} — Node 20.16 vagy újabb kell (a 22-es ágon 22.4 vagy újabb)`
+      : `v${nodeVersion} — támogatott Node: 20.16 vagy újabb 20.x, 22.4 vagy újabb 22.x, illetve 23 vagy újabb`
   });
 
   const chromium = isChromiumInstalled();
   checks.push({
     name: "chromium",
     ok: chromium,
-    detail: chromium ? "telepítve" : "hiányzik — npx playwright install chromium"
+    detail: chromium ? "telepítve" : `hiányzik — ${chromiumInstallCommand()}`
   });
 
   let credentialsOk = false;
@@ -57,7 +58,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
       ok: credentialsOk,
       detail: credentialsOk
         ? `rögzítve (${store.source() === "env" ? "env" : "kulcstartó"}, felhasználó: ${maskUsername(credentials?.username ?? "")})`
-        : "nincs — npx tarhely-cli init (saját terminálban)"
+        : `nincs — ${invocationPrefix()} init (saját terminálban)`
     });
   } catch (error) {
     checks.push({

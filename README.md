@@ -19,8 +19,8 @@ töröl, nem helyez át. Nem hivatalos eszköz, nincs köze az államhoz.
 > node dist/cli.js init
 > ```
 >
-> Ilyenkor a lenti parancsokban és az eszköz saját „Tanács” soraiban is az `npx tarhely-cli`
-> helyére `node <a klón útja>/dist/cli.js` kerül.
+> Ilyenkor a lenti parancsokban az `npx tarhely-cli` helyére `node <a klón útja>/dist/cli.js`
+> kerül. Az eszköz saját „Tanács” sorai már a ténylegesen futó binárist írják.
 
 Kinek jó: aki nem akarja, hogy a hatósági levelei 30 nap után eltűnjenek a tárhelyről;
 aki egy mappában, kereshetően szeretné látni őket; aki az AI-agentjével
@@ -172,7 +172,7 @@ jelenik meg, 1-es kóddal.
 | 1 | egyéb hiba | a kiírt üzenet és tanács szerint |
 | 2 | nincs (vagy hiányos) belépő | `npx tarhely-cli init`; ha a hiba a kulcstartót vagy a `TARHELY_*` változókat említi, előbb azt javítsd: Linuxon Secret Service háttér kell (gnome-keyring, KWallet), env-ben pedig mindhárom változó együtt kell |
 | 3 | belépés sikertelen | rossz felhasználónév, jelszó vagy seed: `init` újra; pontatlan gép-óra is okozhatja |
-| 4 | a portál megváltozott | a portál felülete átalakult; [nyiss issue-t](https://github.com/godavid/tarhely-cli/issues) a hibaüzenettel és a lépések nevével; a postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást előtte takard ki. Ha `--debug-dir ~/tarhely-debug`-gal képet is készítesz, az csak neked szól: a képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek), ezért nyilvános issue-ba kitakarás nélkül ne tedd fel |
+| 4 | a portál megváltozott | a portál felülete átalakult; [nyiss issue-t](https://github.com/godavid/tarhely-cli/issues) a hibaüzenettel és a lépések nevével; a postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást előtte takard ki. Ha `--debug-dir ~/tarhely-debug`-gal képet is készítesz, az csak neked szól: a képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek), ezért nyilvános issue-ba kitakarás nélkül ne tedd fel. A `--debug-dir` git-munkafán belüli, nem ignorált mappába nem ír, és a fájlokat csak te olvashatod |
 | 5 | részleges letöltés | néhány levél nem jött le; futtasd újra. Ha a hiba zip-korlátot (2000 bejegyzés, 200 MB kibontva) vagy gyanús, illetve ütköző zip-útvonalat említ, az újrafuttatás nem segít: töltsd le `--no-extract`-tal, kibontás nélkül |
 
 `--headed` kapcsolóval látható böngészőben fut, így magad is végignézheted, mit csinál.

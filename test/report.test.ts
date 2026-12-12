@@ -1,7 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
-import { EXIT_CODES, TarhelyError } from "../src/errors.js";
-import { createReporter } from "../src/report.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { EXIT_CODES, portalChangedError, TarhelyError } from "../src/errors.js";
+import { createReporter, type Reporter } from "../src/report.js";
 
 function createMemoryStream() {
   const chunks: string[] = [];
@@ -152,3 +156,61 @@ describe("createReporter - Human mode", () => {
     });
   });
 });
+
+describe("createReporter - debug capture", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  function tempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), "tarhely-report-"));
+    dirs.push(dir);
+    return dir;
+  }
+
+  const fakePage = {
+    screenshot: async () => Buffer.from("png-bytes"),
+    locator: () => ({ ariaSnapshot: async () => "- document" })
+  } as unknown as Parameters<Reporter["capture"]>[0];
+
+  it("refuses a debug dir inside a non-ignored git work tree", async () => {
+    const repo = tempDir();
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    const debugDir = join(repo, "debug");
+    const reporter = createReporter({ json: true, debugDir });
+    await reporter.capture(fakePage, "error");
+    expect(() => statSync(debugDir)).toThrow();
+    expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: false });
+  });
+
+  it("writes debug captures with 0o600 in a 0o700 directory", async () => {
+    const debugDir = join(tempDir(), "debug");
+    const reporter = createReporter({ json: true, debugDir });
+    await reporter.capture(fakePage, "error");
+    expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: true });
+    expect(statSync(debugDir).mode & 0o777).toBe(0o700);
+    expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
+    expect(statSync(join(debugDir, "error.aria.yaml")).mode & 0o777).toBe(0o600);
+  });
+
+  it("tightens the mode of a capture file that already exists", async () => {
+    const debugDir = join(tempDir(), "debug");
+    const reporter = createReporter({ json: true, debugDir });
+    await reporter.capture(fakePage, "error");
+    writeFileSync(join(debugDir, "error.png"), "old", { mode: 0o644 });
+    await reporter.capture(fakePage, "error");
+    expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
+  });
+
+  it("does not suggest uploading a screenshot to a public issue", () => {
+    const hint = portalChangedHint();
+    expect(hint).not.toMatch(/képernyőképpel/);
+    expect(hint).toMatch(/repón kívül/);
+    expect(hint).toMatch(/kitakarva/);
+  });
+});
+
+function portalChangedHint(): string {
+  return portalChangedError("próba").hint ?? "";
+}

@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 
 import { EXIT_CODES, TarhelyError } from "./errors.js";
+import { chromiumInstallCommand, invocationPrefix } from "./invocation.js";
 
 export const ALLOWED_HOSTS = [
   "kau.gov.hu",
@@ -48,7 +49,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
     throw new TarhelyError(
       EXIT_CODES.unknown,
       "Nincs telepített Chromium a Playwright alatt.",
-      "Futtasd: npx playwright install chromium (az `npx tarhely-cli init` is megteszi)."
+      `Futtasd: ${chromiumInstallCommand()} (az \`${invocationPrefix()} init\` is megteszi).`
     );
   }
   const browser = await chromium.launch({
