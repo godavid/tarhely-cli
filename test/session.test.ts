@@ -1,6 +1,24 @@
-import { describe, expect, it } from "vitest";
-import { selectMailboxes } from "../src/session.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { EXIT_CODES, TarhelyError } from "../src/errors.js";
+import type { Reporter } from "../src/report.js";
+import { selectMailboxes, withSession } from "../src/session.js";
+import type { CredentialStore } from "../src/store/credentials.js";
 import type { MailboxRef } from "../src/tarhely/api.js";
+
+const mocks = vi.hoisted(() => ({
+  launchBrowser: vi.fn(),
+  loginToKau: vi.fn(),
+  attachApiListeners: vi.fn(),
+  primeApiHeaders: vi.fn()
+}));
+
+vi.mock("../src/browser.js", () => ({ launchBrowser: mocks.launchBrowser }));
+vi.mock("../src/kau/login.js", () => ({ loginToKau: mocks.loginToKau }));
+vi.mock("../src/tarhely/api.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/tarhely/api.js")>()),
+  attachApiListeners: mocks.attachApiListeners,
+  primeApiHeaders: mocks.primeApiHeaders
+}));
 
 const sampleMailboxes: readonly MailboxRef[] = [
   {
@@ -58,5 +76,52 @@ describe("selectMailboxes", () => {
 
   it("returns empty array when selector matches nothing", () => {
     expect(selectMailboxes(sampleMailboxes, "nem-letezo")).toEqual([]);
+  });
+});
+
+describe("withSession diagnostics", () => {
+  const page = { name: "fake-page" };
+  const close = vi.fn(async () => {});
+  const capture = vi.fn(async () => {});
+  const store = {
+    require: () => ({ username: "pelda_user", password: "pelda_password", totpSeed: "GEZDGNBV" })
+  } as unknown as CredentialStore;
+  const reporter = { step: vi.fn(), capture } as unknown as Reporter;
+  const options = { store, reporter, headed: false };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.launchBrowser.mockResolvedValue({ page, close });
+    mocks.loginToKau.mockResolvedValue(undefined);
+    mocks.attachApiListeners.mockReturnValue({ mailboxes: [] });
+    mocks.primeApiHeaders.mockResolvedValue(undefined);
+  });
+
+  it("never captures when login fails after the secrets were typed", async () => {
+    mocks.loginToKau.mockRejectedValue(
+      new TarhelyError(EXIT_CODES.loginFailed, "Sikertelen belépés")
+    );
+    await expect(withSession(options, async () => "unreachable")).rejects.toThrow(
+      "Sikertelen belépés"
+    );
+    expect(capture).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures a capturable pre-secret failure", async () => {
+    const failure = new TarhelyError(EXIT_CODES.portalChanged, "A KAÜ-gomb nem található");
+    failure.capturable = true;
+    mocks.loginToKau.mockRejectedValue(failure);
+    await expect(withSession(options, async () => "unreachable")).rejects.toBe(failure);
+    expect(capture).toHaveBeenCalledWith(page, "error");
+  });
+
+  it("captures a failure after a successful login", async () => {
+    await expect(
+      withSession(options, async () => {
+        throw new Error("a portál nem válaszol");
+      })
+    ).rejects.toThrow("a portál nem válaszol");
+    expect(capture).toHaveBeenCalledWith(page, "error");
   });
 });
