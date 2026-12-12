@@ -24,8 +24,8 @@ leveleinek letöltése, csak olvasó módban.
    kivéve `src/main.ts` → `test/cli.test.ts` és `src/store/index.ts` →
    `test/index-store.test.ts`. Saját teszt nélkül: `src/cli.ts`, `src/errors.ts`,
    `src/index.ts`, `src/prompt.ts`, `src/kau/login.ts` és a `doctor`-on kívüli
-   `src/commands/*`. A `test/session.test.ts` csak a `selectMailboxes`-t nézi, a
-   `withSession`-t nem; a `src/tarhely/mailbox.ts`-ből a `test/inbox.test.ts` csak az
+   `src/commands/*`. A `test/session.test.ts` a `selectMailboxes`-t és a `withSession`
+   diagnosztikai ágát (mikor készül kép) nézi, a többi `withSession`-útvonalat nem; a `src/tarhely/mailbox.ts`-ből a `test/inbox.test.ts` csak az
    egypostafiókos utat járja be.
    Ezeknél a zöld fókuszált futás nem bizonyíték.
 
