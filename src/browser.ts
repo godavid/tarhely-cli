@@ -25,6 +25,16 @@ export function isAllowedHost(host: string, allowed: readonly string[] = ALLOWED
   );
 }
 
+/**
+ * Chromium-kapcsoló: a névfeloldó a listán kívüli hosztra `~NOTFOUND`-ot ad, ezért semmilyen
+ * csatorna (munkaszál, Service Worker, WebSocket, átirányítás, IP-literál) nem éri el. Ez a
+ * hálózat alsó rétege; a `context.route` és társai csak a szebb hibát és a második védelmet adják.
+ * Az `ALLOWED_HOSTS`-ból képződik, hogy egyetlen lista legyen.
+ */
+export function hostResolverRules(allowed: readonly string[] = ALLOWED_HOSTS): string {
+  return ["MAP * ~NOTFOUND", ...allowed.map((pattern) => `EXCLUDE ${pattern}`)].join(", ");
+}
+
 export interface BrowserSession {
   readonly browser: Browser;
   readonly context: BrowserContext;
@@ -54,7 +64,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
   }
   const browser = await chromium.launch({
     headless: options.headed !== true,
-    args: ["--disable-dev-shm-usage"]
+    args: ["--disable-dev-shm-usage", `--host-resolver-rules=${hostResolverRules()}`]
   });
   const context = await browser.newContext({
     locale: "hu-HU",
@@ -62,10 +72,12 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
     // A Service Worker kérései megkerülik a `context.route`-ot, ezért nem engedjük regisztrálni.
     serviceWorkers: "block"
   });
-  // INVARIANT: a böngésző csak az `ALLOWED_HOSTS` hostjaira mehet. A kérések szűrője a
-  // `context.route`, a WebSocket-é a `context.routeWebSocket`, a Service Workeré a
-  // `serviceWorkers: "block"` fent: a három együtt zárja a hálózatot. Ez az egyetlen hely,
-  // ahol böngésző-hálózat szűrő él. Lásd AGENTS.md, Invariánsok, „Hálózat”.
+  // INVARIANT: a böngésző csak az `ALLOWED_HOSTS` hostjaira mehet. A záró réteg a Chromium
+  // névfeloldója (`--host-resolver-rules`, fent): a Playwright-szűrők (`context.route` a
+  // kérésekre, `context.routeWebSocket` a WebSocketre, `serviceWorkers: "block"`) megkerülhetők
+  // egy engedélyezett originen futó scriptből (worker, a Service Worker prototípusa), a
+  // névfeloldás nem. Ez az egyetlen hely, ahol böngésző-hálózati szűrő él.
+  // Lásd AGENTS.md, Invariánsok, „Hálózat”.
   await context.route("**/*", (route) => {
     const host = new URL(route.request().url()).hostname;
     if (isAllowedHost(host)) {
