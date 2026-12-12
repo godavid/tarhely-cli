@@ -156,7 +156,7 @@ jelenik meg, 1-es kóddal.
   űrlapról sosem.
 - **Hová beszél?** A böngésző csak a `kau.gov.hu`, `idp.gov.hu` és `tarhely.gov.hu`
   címek, valamint a `kau.gov.hu` és `tarhely.gov.hu` aldomainjei felé enged kérést;
-  minden mást elutasít, a WebSocket-kapcsolatokat és a Service Workert is. A forrás nyílt, ellenőrizhető: `src/browser.ts` (`ALLOWED_HOSTS`).
+  minden mást elutasít, a WebSocket-kapcsolatokat, a Service Workert és a háttérszálakat is (a Chromium névfeloldója csak ezeket a címeket oldja fel). A forrás nyílt, ellenőrizhető: `src/browser.ts` (`ALLOWED_HOSTS`).
 - **Ha a gépem illetéktelen kézbe kerül?** Aki a kulcstartódhoz hozzáfér, az a
   belépődhöz is. Ilyenkor az Ügyfélkapu+ beállításainál regisztráld újra a hitelesítő
   alkalmazást (új kulcs), és változtass jelszót.
