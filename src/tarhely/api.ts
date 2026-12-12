@@ -10,7 +10,7 @@
 
 import type { Page } from "playwright";
 
-import { portalChangedError } from "../errors.js";
+import { EXIT_CODES, portalChangedError, TarhelyError } from "../errors.js";
 
 export const TARHELY_URL = "https://tarhely.gov.hu";
 export const INBOX_URL = "https://tarhely.gov.hu/levelezes/";
@@ -243,8 +243,29 @@ export interface PageLike {
   ): Promise<unknown>;
 }
 
+// Az egyetlen engedélylista: a portálnak csak ezek a hívások mehetnek. Új sor (és bármely
+// írást végző végpont) emberi döntés; a `test/api.test.ts` hívás-listája is rögzíti.
+// Az `{eid}` az `encodeURIComponent(eid)` eredménye: a pont és a perjel nem fér bele.
+const READ_ONLY_ENDPOINTS: readonly { readonly method: string; readonly path: RegExp }[] = [
+  { method: "POST", path: /^\/uzenetek\/BEERKEZETT\/kereses$/ },
+  { method: "GET", path: /^\/uzenet\/beerkezett\/[A-Za-z0-9_%-]+$/ },
+  { method: "GET", path: /^\/uzenet\/letoltes\/beerkezett\/[A-Za-z0-9_%-]+$/ },
+  { method: "GET", path: /^\/mailbox\/details$/ }
+];
+
+/** Hibát dob, ha a hívás nincs az olvasó végpontok engedélylistáján. */
+export function assertReadOnlyEndpoint(method: string, path: string): void {
+  if (!READ_ONLY_ENDPOINTS.some((e) => e.method === method && e.path.test(path))) {
+    throw new TarhelyError(
+      EXIT_CODES.unknown,
+      `${method} ${path}: a végpont nincs a csak olvasó engedélylistán, a hívás nem megy ki`
+    );
+  }
+}
+
 // INVARIANT: a portálhoz csak olvasó hívás mehet (keresés, részletek, letöltés, kvóta);
-// küldés, törlés, áthelyezés, címkézés tilos. Minden REST-hívás ezen a függvényen át megy.
+// küldés, törlés, áthelyezés, címkézés tilos. Minden REST-hívás ezen a függvényen át megy,
+// és az `assertReadOnlyEndpoint` engedélylistája kódból is kikényszeríti.
 // Lásd AGENTS.md, Invariánsok, „Csak olvasás”.
 async function apiRequest(
   page: PageLike,
@@ -253,6 +274,7 @@ async function apiRequest(
   path: string,
   { method = "GET", payload = null as unknown, binary = false } = {}
 ): Promise<InPageResponse> {
+  assertReadOnlyEndpoint(method, path);
   const response = (await page.evaluate(fetchInPage, {
     path: `${API}${path}`,
     method,
