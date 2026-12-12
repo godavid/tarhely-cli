@@ -8,6 +8,7 @@
 import { createRequire } from "node:module";
 
 import { EXIT_CODES, noCredentialsError, TarhelyError } from "../errors.js";
+import { invocationPrefix } from "../invocation.js";
 
 export interface Credentials {
   readonly username: string;
@@ -59,7 +60,7 @@ export function createCredentialStore(
       throw new TarhelyError(
         EXIT_CODES.noCredentials,
         "Hiányos env-belépő: a három változó együtt kell.",
-        `Add meg mindhármat (${Object.values(ENV_KEYS).join(", ")}), vagy töröld őket, és használd a kulcstartót (npx tarhely-cli init).`
+        `Add meg mindhármat (${Object.values(ENV_KEYS).join(", ")}), vagy töröld őket, és használd a kulcstartót (${invocationPrefix()} init).`
       );
     }
     return {

@@ -21,10 +21,11 @@ illetve a klón mappájában `pnpm exec playwright install chromium`).
 > `npx tarhely-cli …` 404-es hibával bukik. Ne keress és ne futtass helyette más,
 > hasonló nevű csomagot: az `init` a felhasználó jelszavát és TOTP-seedjét kéri. Ha a
 > felhasználó forrásból telepítette ([README](https://github.com/godavid/tarhely-cli#readme),
-> „Állapot”), a lenti parancsokban és a CLI saját `hint`/`detail` szövegeiben is (azok még
-> `npx tarhely-cli …`-t írnak) az `npx tarhely-cli` helyére `node <a klón útja>/dist/cli.js`
-> kerül; a felhasználónak is így add tovább. Ha nem, ajánld fel a forrásból telepítést a
-> README szerint; az `init`-et akkor is a felhasználó futtassa.
+> „Állapot”), a lenti parancsokban az `npx tarhely-cli` helyére `node <a klón útja>/dist/cli.js`
+> kerül; a felhasználónak is így add tovább. Ha nem forrásból telepítette, ajánld fel a
+> forrásból telepítést a README szerint. A CLI saját `hint`/`detail` szövegei már a
+> ténylegesen futó binárist írják, azokat szó szerint továbbadhatod. Az `init`-et akkor is a
+> felhasználó futtassa.
 
 ## Aranyszabályok
 
@@ -76,7 +77,7 @@ npx tarhely-cli forget --json --yes                 # CSAK a felhasználó kér�
 | 1 | egyéb hiba | olvasd el `error` és `hint` mezőt, mondd el a felhasználónak |
 | 2 | nincs (vagy hiányos) belépő | olvasd el a hibát (`hint`; a `doctor`-nál a `belepo` ellenőrzés `detail`-jét). Kulcstartó-hibánál vagy hiányos `TARHELY_*` env-nél lásd Hibaelhárítás; egyébként kérd meg a felhasználót: futtassa `npx tarhely-cli init` a saját terminálában, majd folytasd |
 | 3 | belépés sikertelen | rossz felhasználónév/jelszó/seed: a felhasználó `init`-tel rögzítse újra; NE találgass |
-| 4 | a portál megváltozott | mondd el a felhasználónak a hibát, és javasolj issue-t a `steps[].step` és `ok` mezőkkel. Az `error` szövege és a `steps[].detail` postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást tartalmazhat: ezek csak a felhasználó átnézése és kitakarása után kerülhetnek az issue-ba. Issue-t csak a felhasználó nyisson. `--debug-dir`-t csak a kérésére használj, repón kívüli mappába (pl. `~/tarhely-debug`). A képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek): ne töltsd fel, ne csatold sehová, és ne tedd git-repóba, akkor sem, ha a `hint` mást javasol |
+| 4 | a portál megváltozott | mondd el a felhasználónak a hibát, és javasolj issue-t a `steps[].step` és `ok` mezőkkel. Az `error` szövege és a `steps[].detail` postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást tartalmazhat: ezek csak a felhasználó átnézése és kitakarása után kerülhetnek az issue-ba. Issue-t csak a felhasználó nyisson. `--debug-dir`-t csak a kérésére használj, repón kívüli mappába (pl. `~/tarhely-debug`). A képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek): ne töltsd fel, ne csatold sehová, és ne tedd git-repóba. A `--debug-dir` git-munkafán belüli, nem ignorált mappába nem ír, és a fájlok csak a felhasználónak olvashatók. A `hint` is a hibaüzenettel javasol issue-t, képet csak kitakarva |
 | 5 | részleges letöltés | a `failures` tömb (`{ "eid", "mailbox", "error" }`) mondja, mely levelek buktak; az újrafuttatás újra megpróbálja őket. Felső szintű `error` mező itt nincs. Ha egy `failures[].error` zip-korlátot (2000 bejegyzés, 200 MB kibontva) vagy gyanús, illetve ütköző zip-útvonalat említ, az újrafuttatás nem segít: kérdezd meg a felhasználót, letöltsd-e `--no-extract`-tal, kibontás nélkül |
 
 ## A `download --json` kimenete
@@ -111,8 +112,9 @@ A `<mappa>` a letöltési mappa: mindig ugyanazt add meg (lásd `--out` fent).
 ## Hibaelhárítás
 
 - A `doctor` `chromium: hiányzik` → a klón mappájában `pnpm exec playwright install chromium`
-  (az `init` is megteszi). A `doctor` és a hiba `npx playwright install chromium`-ot ír, de más
-  mappából az `npx playwright` a legújabb Playwrightot hozza, annak a Chromiumát a CLI nem találja.
+  (az `init` is megteszi). A `doctor` és a hiba a CLI-vel együtt jövő Playwright `cli.js`-ét
+  hívó parancsot ír (`node …/playwright/cli.js install chromium`): azt futtasd, ne külön
+  `npx playwright`-ot, mert az a legújabb Playwrightot hozza, annak a Chromiumát a CLI nem találja.
 - Linuxon a `belepo` sor vagy a hiba: `Nem érhető el az operációs rendszer kulcstartója`
   → Secret Service háttér kell (gnome-keyring, KWallet), vagy a felhasználó dönthet az
   env-változók mellett (`TARHELY_USERNAME`, `TARHELY_PASSWORD`, `TARHELY_TOTP_SEED`) —

@@ -8,7 +8,11 @@ import { dirname, join, resolve } from "node:path";
 
 import { EXIT_CODES, TarhelyError } from "./errors.js";
 
-export function assertOutDirNotCommittable(outDir: string): void {
+/** `kind`: a hibaüzenet szövege (letöltési mappa vagy `--debug-dir`). */
+export function assertOutDirNotCommittable(
+  outDir: string,
+  kind: "download" | "debug" = "download"
+): void {
   const absolute = resolve(outDir);
   const cwd = nearestExistingDir(absolute);
   // Próbafájl a mappán belül: a könyvtárra vonatkozó minta (`/tarhely/`) akkor is
@@ -18,10 +22,13 @@ export function assertOutDirNotCommittable(outDir: string): void {
   const status = gitStatus(cwd, ["check-ignore", "-q", "--", probe]);
   // 0: ignorálva · 128: nem git-munkafa (vagy nincs git) · 1: commitolható lenne
   if (status !== 1) return;
+  const debug = kind === "debug";
   throw new TarhelyError(
     EXIT_CODES.unknown,
-    `A letöltési mappa (${absolute}) egy git-repóban van, és nincs a .gitignore-ban: a levelek commitolhatók lennének.`,
-    "Vedd fel a mappát a .gitignore-ba, vagy adj meg repón kívüli mappát: --out <mappa>"
+    debug
+      ? `A --debug-dir mappa (${absolute}) egy git-repóban van, és nincs a .gitignore-ban: a képernyőképek és a lap szövege (levelek adatai) commitolhatók lennének.`
+      : `A letöltési mappa (${absolute}) egy git-repóban van, és nincs a .gitignore-ban: a levelek commitolhatók lennének.`,
+    `Vedd fel a mappát a .gitignore-ba, vagy adj meg repón kívüli mappát: ${debug ? "--debug-dir" : "--out"} <mappa>`
   );
 }
 

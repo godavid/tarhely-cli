@@ -3,10 +3,9 @@
 // vagy chatben soha nem utazik.
 
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 
 import { isChromiumInstalled } from "../browser.js";
+import { chromiumInstallCommand, invocationPrefix, playwrightCliPath } from "../invocation.js";
 import { isValidTotpSeed } from "../kau/totp.js";
 import { ask, askHidden } from "../prompt.js";
 import type { Reporter } from "../report.js";
@@ -55,9 +54,7 @@ export async function runInit(options: InitOptions): Promise<number> {
     const status = installChromium();
     if (status !== 0) {
       return reporter.fail(
-        new Error(
-          "A Chromium telepítése nem sikerült. Futtasd kézzel: npx playwright install chromium"
-        )
+        new Error(`A Chromium telepítése nem sikerült. Futtasd kézzel: ${chromiumInstallCommand()}`)
       );
     }
   }
@@ -72,7 +69,7 @@ export async function runInit(options: InitOptions): Promise<number> {
     mailboxes.forEach((name, index) => {
       reporter.info(`  ${index + 1}. ${name}`);
     });
-    reporter.info("\nKövetkező lépés: npx tarhely-cli download --out ./tarhely");
+    reporter.info(`\nKövetkező lépés: ${invocationPrefix()} download --out ./tarhely`);
     return reporter.finish({ mailboxes });
   } catch (error) {
     reporter.info("A belépő elmentve, de a próba-belépés nem sikerült.");
@@ -81,8 +78,8 @@ export async function runInit(options: InitOptions): Promise<number> {
 }
 
 function installChromium(): number {
-  const require = createRequire(import.meta.url);
-  const cli = join(dirname(require.resolve("playwright/package.json")), "cli.js");
-  const result = spawnSync(process.execPath, [cli, "install", "chromium"], { stdio: "inherit" });
+  const result = spawnSync(process.execPath, [playwrightCliPath(), "install", "chromium"], {
+    stdio: "inherit"
+  });
   return result.status ?? 1;
 }
