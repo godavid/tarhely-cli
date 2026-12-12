@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20.16"
+    "node": "^20.16.0 || >=22.4.0"
   },
   "keywords": [
     "ugyfelkapu",
