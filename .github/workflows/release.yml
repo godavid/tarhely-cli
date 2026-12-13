@@ -1,0 +1,54 @@
+name: Release
+
+# Kiadás az npm-re, provenance-szel. A tulajdonos indítja: GitHub Release közzététele
+# (a v<verzió> tagre) vagy kézi indítás ugyanarra a tagre. Nincs tárolt npm-token: a
+# közzététel npm trusted publishing (OIDC), amelyet a tulajdonos állít be az npm-en:
+#   npm trust github tarhely-cli --repo godavid/tarhely-cli --file release.yml
+# (npm >= 11.10; a csomag első kiadásánál az npm "pending trusted publisher" beállítása kell).
+# Lásd AGENTS.md, Kiadás.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Csak tagről: a release-esemény és a kézi indítás is a tag ref-jén fut.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) és provenance
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          # Node 24: az npm >= 11.5.1 kell a trusted publishinghoz.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - name: A tag egyezik a package.json verziójával
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::a tag (${GITHUB_REF_NAME}) nem egyezik a package.json verziójával (v${version})"
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: A csomag tartalma
+        run: node scripts/check-pack.mjs
+      - name: Közzététel (provenance)
+        run: npm publish --provenance --access public

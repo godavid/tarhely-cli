@@ -32,6 +32,14 @@
     "type": "git",
     "url": "https://github.com/godavid/tarhely-cli.git"
   },
+  "bugs": {
+    "url": "https://github.com/godavid/tarhely-cli/issues"
+  },
+  "homepage": "https://github.com/godavid/tarhely-cli#readme",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

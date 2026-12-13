@@ -1,0 +1,24 @@
+# Ügynök- és emberbarát titokőr: az alap szabálykészlet, plusz egy szabály a valódi
+# érkeztetési számokra. A tesztekben és a dokumentációban csak szintetikus azonosító
+# szerepelhet (lásd AGENTS.md, Invariánsok). A CI a teljes git-történetet vizsgálja.
+title = "tarhely-cli"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tarhely-erkeztetesi-szam"
+description = "Nem szintetikus érkeztetési szám (13-24 jegyű szám): valódi hatósági irat azonosítója lehet"
+regex = '''(?:^|[^0-9])([1-9][0-9]{12,23})(?:[^0-9]|$)'''
+secretGroup = 1
+tags = ["tarhely", "pii"]
+
+[allowlist]
+description = "Ismert, nem érkeztetési számok"
+paths = [
+  '''^pnpm-lock\.yaml$''',
+  '''^test/totp\.test\.ts$''',
+]
+regexes = [
+  '''^1704067200000$''', # test/api.test.ts: erkezesiDatum (2024-01-01 UTC, ezredmásodperc)
+]

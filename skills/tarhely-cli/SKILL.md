@@ -42,6 +42,11 @@ illetve a klón mappájában `pnpm exec playwright install chromium`).
 4. A letöltött iratok hatósági dokumentumok. **Ne küldd el, ne töltsd fel sehová**, ne
    idézd a tartalmukat külső szolgáltatásnak a felhasználó kérése nélkül.
 5. `forget` (belépő törlése) csak a felhasználó kifejezett kérésére.
+6. **Csak azt töltsd le, amit a felhasználó kért.** A `download` hatósági iratot hoz le, és
+   nem ismert, hogy a letöltés átvételnek számít-e, vagy letöltési igazolást indít-e (jogi
+   határidő indulhat). Előbb futtasd a `list --json` parancsot, mutasd meg a felhasználónak a
+   kimenetet, és csak az általa megnevezett levelekre (`--since`, `--max`) futtass `download`-ot.
+   Tömeges letöltést ne indíts a saját kezdeményezésedre.
 
 ## Parancsok
 

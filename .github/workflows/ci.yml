@@ -22,6 +22,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: node scripts/check-pack.mjs
       # A gitleaks-action az első pushon (nincs „before” SHA) hibás git-tartományt
       # képez és elhasal; a CLI a teljes történetet nézi, esemény-payload nélkül.
       - name: Titok-ellenőrzés (gitleaks)

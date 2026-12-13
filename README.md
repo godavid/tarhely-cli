@@ -38,6 +38,9 @@ npx tarhely-cli download        # utána: az új levelek a ./tarhely mappába
 - Kilistázza az elérhető postafiókokat (személyes, illetve az általad képviselt cégek).
 - Letölti a beérkezett leveleket egyenként, levelenként egy mappába, kibontja a zipet,
   és jegyzéket vezet (`index.jsonl`), ezért újrafuttatva csak az újakat hozza.
+- A letöltés hatósági iratot hoz le. Nem ismert, hogy a portál ezt átvételnek tekinti-e,
+  vagy letöltési igazolást indít-e, ezért csak azt töltsd le, amire szükséged van. Ha agent
+  futtatja, a `download` előtt a `list` kimenetét neked kell jóváhagynod.
 - **Nem** küld levelet, **nem** töröl, **nem** nyúl a tartós tárhoz, **nem** intéz ügyet.
   Ha később jön e-Papír támogatás, az is csak piszkozatot készít majd; a küldés gombot
   mindig te nyomod meg.
