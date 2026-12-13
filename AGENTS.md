@@ -175,8 +175,9 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
   `src/browser.ts`, `src/commands/doctor.ts`): az agentek szó szerint továbbadják. Titok nem
   kerülhet bele, és nem buzdíthat képernyőkép, `.aria.yaml` vagy levéltartalom nyilvános
   feltöltésére. A `SKILL.md` Kilépési kódok táblája ugyanabban a PR-ben.
-- **npm-kiadás** (`npm publish`, csak a tulajdonos kérésére): az első kiadás előtti kiadási
-  PR-ben töröld az „Állapot” bekezdést és a rá utaló „közzétételig” megjegyzéseket ebből a fájlból, a
+- **npm-kiadás** (`npm publish`, csak a tulajdonos kérésére): az első kiadás UTÁN, külön
+  PR-ben (miután az `npm view tarhely-cli` már a kiadott verziót mutatja) töröld az „Állapot”
+  bekezdést és a rá utaló „közzétételig” megjegyzéseket ebből a fájlból, a
   `README.md`-ből (a magyar és az angol részből) és a `SKILL.md`-ből, a `SKILL.md`
   `description` mezőjének „not published yet” mondatát is.
 
@@ -207,11 +208,11 @@ Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm
 
 Egy kiadás menete:
 
-1. Kiadási PR: a `package.json` `version` mezője; az első kiadásnál az „Állapot” bekezdések és
-   a rájuk utaló „közzétételig” megjegyzések törlése is (lásd „Ha ehhez nyúlsz”, npm-kiadás), hogy
-   a csomagba már a kiadott állapot kerüljön. Ezt a PR-t csak akkor olvaszd be, amikor a
-   kiadást azonnal jóváhagyod: a név nincs lefoglalva, amíg a `v<verzió>` közzététele nem sikerült,
-   és az Állapot-bekezdések törlése után a doksi már kiadott csomagot ír.
+1. Kiadási PR: a `package.json` `version` mezője. Az „Állapot” bekezdések (a „nincs közzétéve,
+   ne futtass `npx tarhely-cli`-t” figyelmeztetés) a `main`-en maradnak, amíg a közzététel nem
+   igazolt: a név nincs lefoglalva, és egy idegen csomag megkapná a belépőt. A kiadott csomag
+   README-je még az Állapot-bekezdést hordozza; a törlés (lásd „Ha ehhez nyúlsz”, npm-kiadás)
+   a következő kiadással kerül a csomagba.
 2. Helyi próba (nem publikál): `rm -rf dist && pnpm build && node scripts/check-pack.mjs`; csak
    a `dist`, `skills`, `README.md`, `LICENSE` és a `package.json` kerülhet a csomagba.
 3. Tag és GitHub Release a `main` kiadási commitjára: `gh release create v<verzió>

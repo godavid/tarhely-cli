@@ -140,8 +140,8 @@ npx skills add godavid/tarhely-cli
 
 Utána elég ennyit mondanod az agentnek: *„Töltsd le a tárhelyem új leveleit, és mondd
 el, mi jött.”* Az agent lefuttatja a `doctor`-t, ha kell, megkér, hogy a saját
-terminálodban futtasd az `init`-et (a belépőt soha nem kéri el a chatben), majd letölti
-és elolvassa a leveleket a mappából.
+terminálodban futtasd az `init`-et (a belépőt soha nem kéri el a chatben), kilistázza az új
+leveleket és megmutatja neked, a jóváhagyásod után letölti őket, majd elolvassa a mappából.
 
 Agenteknek a gépi felület a `--json` kapcsoló: a stdout-ra egyetlen JSON-objektum
 kerül, a kilépési kód pedig a hiba osztályát adja (lásd lent). Hibás kapcsolónál, rossz

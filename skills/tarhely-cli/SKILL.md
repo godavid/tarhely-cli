@@ -50,7 +50,8 @@ illetve a klón mappájában `pnpm exec playwright install chromium`).
    futtasd, ha a felhasználó jóváhagyta, hogy a szűrőbe eső összes új levél letöltődhet. Ha
    a kért levélen kívül más is letöltődne, ne futtasd, és mondd el a felhasználónak. Tömeges
    letöltést ne indíts a saját kezdeményezésedre, és a `skippedByLimit` miatti újrafuttatás
-   előtt is kérj jóváhagyást.
+   előtt is kérj jóváhagyást. A `--max` nem pontos felső korlát: a sikeres letöltéseket számolja,
+   ezért egy hibás kibontás után több levél is letöltődhet.
 
 ## Parancsok
 
@@ -115,7 +116,7 @@ A `<mappa>` a letöltési mappa: mindig ugyanazt add meg (lásd `--out` fent).
 | „Töltsd le a tárhelyem leveleit” | `doctor --json` → `list --json --out <mappa>`, mutasd meg, jóváhagyás után `download --json --out <mappa>` |
 | „Jött-e új hatósági levelem?” | `list --json --out <mappa>` és szűrd `isNew: true`-ra |
 | „Csak a céges postafiókot” | `mailboxes --json` → `list --json --out <mappa> --mailbox <sorszám>`, mutasd meg, jóváhagyás után `download --json --out <mappa> --mailbox <sorszám>` |
-| „Az augusztusiakat” | `list --json --out <mappa> --since 2026-08-01`, mutasd meg, jóváhagyás után `download --json --out <mappa> --since 2026-08-01`. Felső határ nincs: az augusztus 1. óta érkezett összes új levelet letölti. Ha a későbbiek nem kellenek, előbb `list --json --out <mappa>`, és a `receivedOn` alapján kérdezz |
+| „Az augusztusiakat” | `list --json --out <mappa> --since 2026-08-01`, mutasd meg, jóváhagyás után `download --json --out <mappa> --since 2026-08-01`. Felső határ nincs: az augusztus 1. óta érkezett összes új levelet letölti. Ha későbbi új levél is van a listán, ne futtasd a `download`-ot, és mondd el a felhasználónak (6. aranyszabály) |
 | „Mi van a letöltött levélben?” | olvasd a levél mappájában a `meta.json`-t, majd a `file` mezőben megadott eredeti fájlt (zipnél az `extracted` listában szereplő `kibontva/` alatti fájlokat), helyben |
 
 ## Hibaelhárítás
