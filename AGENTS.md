@@ -201,7 +201,8 @@ Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm
    secretet és a tokent az npm-en.
 3. Közvetlenül az első kiadás után: `npm trust github tarhely-cli --repo godavid/tarhely-cli
    --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon 2FA). A későbbi
-   kiadások tokent nem használnak.
+   kiadások tokent nem használnak. A `package.json` `publishConfig.provenance` miatt a helyi
+   `npm publish` provenance-hibával bukik: csak a workflow publikálhat.
 
 Egy kiadás menete:
 

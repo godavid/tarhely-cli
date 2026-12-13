@@ -114,8 +114,8 @@ A `<mappa>` a letöltési mappa: mindig ugyanazt add meg (lásd `--out` fent).
 | --- | --- |
 | „Töltsd le a tárhelyem leveleit” | `doctor --json` → `list --json --out <mappa>`, mutasd meg, jóváhagyás után `download --json --out <mappa>` |
 | „Jött-e új hatósági levelem?” | `list --json --out <mappa>` és szűrd `isNew: true`-ra |
-| „Csak a céges postafiókot” | `mailboxes --json` → `download --json --out <mappa> --mailbox <sorszám>` |
-| „Az augusztusiakat” | `download --json --out <mappa> --since 2026-08-01`. Felső határ nincs: az augusztus 1. óta érkezett összes új levelet letölti. Ha a későbbiek nem kellenek, előbb `list --json --out <mappa>`, és a `receivedOn` alapján kérdezz |
+| „Csak a céges postafiókot” | `mailboxes --json` → `list --json --out <mappa> --mailbox <sorszám>`, mutasd meg, jóváhagyás után `download --json --out <mappa> --mailbox <sorszám>` |
+| „Az augusztusiakat” | `list --json --out <mappa> --since 2026-08-01`, mutasd meg, jóváhagyás után `download --json --out <mappa> --since 2026-08-01`. Felső határ nincs: az augusztus 1. óta érkezett összes új levelet letölti. Ha a későbbiek nem kellenek, előbb `list --json --out <mappa>`, és a `receivedOn` alapján kérdezz |
 | „Mi van a letöltött levélben?” | olvasd a levél mappájában a `meta.json`-t, majd a `file` mezőben megadott eredeti fájlt (zipnél az `extracted` listában szereplő `kibontva/` alatti fájlokat), helyben |
 
 ## Hibaelhárítás

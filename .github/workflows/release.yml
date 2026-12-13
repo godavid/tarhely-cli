@@ -59,7 +59,9 @@ jobs:
       - name: A csomag tartalma
         run: node scripts/check-pack.mjs
       - name: Tarball
-        run: npm pack --ignore-scripts --pack-destination "${RUNNER_TEMP}/pack"
+        run: |
+          mkdir -p "${RUNNER_TEMP}/pack"
+          npm pack --ignore-scripts --pack-destination "${RUNNER_TEMP}/pack"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tarball

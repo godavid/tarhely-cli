@@ -9,7 +9,10 @@ useDefault = true
 [[rules]]
 id = "tarhely-erkeztetesi-szam"
 description = "Nem szintetikus érkeztetési szám (13-24 jegyű szám): valódi hatósági irat azonosítója lehet"
-regex = '''\b[0-9]{13,24}\b'''
+# A kezdő határ nem számjegy (az `_` és a `-` is az: a mappanév `<dátum>_<szám>_<leírás>`); záró határ
+# nincs, hogy két szám egymás mellett (`a,b`) is külön találat legyen.
+regex = '''(?m)(?:^|[^0-9])([0-9]{13,24})'''
+secretGroup = 1
 tags = ["tarhely", "pii"]
 
 # Csak erre a szabályra érvényes kivételek (az alap titokszabályokat nem érintik).
