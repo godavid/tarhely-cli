@@ -90,9 +90,9 @@ jobs:
         # tarhely-cli és pontosan a tag verziója.
         run: |
           set -eu
-          n="$(ls pack/*.tgz | wc -l)"
-          [ "$n" = 1 ] || { echo "::error::pontosan egy tarball kell, van: ${n}"; exit 1; }
-          meta="$(tar -xOzf pack/*.tgz package/package.json)"
+          set -- pack/*.tgz
+          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::pontosan egy tarball kell"; exit 1; }
+          meta="$(tar -xOzf "$1" package/package.json)"
           name="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).name)' "${meta}")"
           version="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).version)' "${meta}")"
           if [ "${name}" != "tarhely-cli" ] || [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
