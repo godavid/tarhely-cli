@@ -22,7 +22,7 @@ leveleinek letöltése, csak olvasó módban.
 3. A módosított forrásfájl fejléc-kommentje (ha van) és a tesztje: `test/<fájlnév>.test.ts`,
    kivéve `src/main.ts` → `test/cli.test.ts` és `src/store/index.ts` →
    `test/index-store.test.ts`. Saját teszt nélkül: `src/cli.ts`, `src/errors.ts`,
-   `src/index.ts`, `src/prompt.ts`, `src/kau/login.ts` és a `doctor`-on kívüli
+   `src/prompt.ts`, `src/kau/login.ts` és a `doctor`-on kívüli
    `src/commands/*`. A `test/session.test.ts` a `selectMailboxes`-t és a `withSession`
    diagnosztikai ágát (mikor készül kép) nézi, a többi `withSession`-útvonalat nem; a `src/tarhely/mailbox.ts`-ből a `test/inbox.test.ts` csak az
    egypostafiókos utat járja be.
@@ -42,7 +42,9 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
 - **Élő portál csak a tulajdonos kérésére.** A `mailboxes`, `list`, `download` és `init`
   valódi Ügyfélkapu+-belépést indít a gépen tárolt belépővel (kulcstartó vagy env), vagyis a
   gép tulajdonosának saját hatósági fiókjával. A `download` hatósági iratokat tölt le; a
-  letöltés jogi hatása (átvétel) nincs tisztázva. Fejlesztés és hibakeresés közben ezeket ne
+  letöltés jogi hatása (átvétel, igazolás) nem ismert, ezért a `download` előtt a `list --json`
+  kimenetét meg kell mutatni a felhasználónak, és jóváhagyása kell (`SKILL.md`, 6. aranyszabály;
+  a `download` nem tud egyes leveleket kiválasztani). Kérés nélküli `download` tilos. Fejlesztés és hibakeresés közben ezeket ne
   futtasd magadtól: az alap a szintetikus teszt (`test/`). Élő próba csak kifejezett kérésre,
   `--max`-szal és repón kívüli `--out` mappával. A `forget` törli a tárolt belépőt: az is csak
   kérésre. A `doctor` és a `--help` belépés nélkül fut, ezek szabadok.
@@ -117,7 +119,6 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 | `src/report.ts` | JSON- és emberi kimenet, `--debug-dir` capture | `errors`, `outdir` (a capture előtti git-őr); `kau/login` csak típusként | JSON-t a stdout-ra csak ez ír |
 | `src/errors.ts`, `extract.ts`, `outdir.ts`, `prompt.ts` | kilépési kódok; zip; git-őr; terminál-bekérés | `errors`; az `errors` csak az `invocation`-t | – |
 | `src/invocation.ts` | a tanácsokban szereplő parancs-előtag a futó binárisból; Chromium-telepítés parancsa | csak Node-modulok | a `hint`/`detail` szövegekbe `npx tarhely-cli` vagy `npx playwright` nem kerülhet bedrótozva (`test/invocation.test.ts`) |
-| `src/index.ts` | könyvtári újraexport | bármit | ami innen kimegy, nyilvános API |
 | `test/` | vitest, szintetikus fixture | `src/*` | valódi portál, belépő, hálózat |
 
 A táblát és a `test/boundaries.test.ts` szabályait együtt kell módosítani. A teszt a forrásszövegen
@@ -138,7 +139,9 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
    `src/tarhely/api.ts` `apiCall`/`apiRequest` függvényén át, és az új végpont az engedélylistára
    (`READ_ONLY_ENDPOINTS`) is kerüljön, emberi jóváhagyással.
 4. **Valódi név, törzsszám, érkeztetési szám vagy privát projektnév a repóban.** Miért:
-   publikus repó, és a gitleaks ezeket nem fogja meg. Helyette: `Példa Kft.`, `12345678`,
+   publikus repó. A `.gitleaks.toml` `tarhely-erkeztetesi-szam` szabálya a 13-24 jegyű
+   számot fogja meg (a nevet és a törzsszámot nem). A történetben egyetlen elfogadott
+   találat van (`.gitleaksignore`, e8a5384 README): új találatot ne vegyél fel. Helyette: `Példa Kft.`, `12345678`,
    `000000012026010100000001`.
 5. **DOM-os letöltés (kijelölés, toolbar, modál).** Miért: élesben sorra eltört. Helyette: a
    REST API (`downloadLetter`).
@@ -172,10 +175,49 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
   `src/browser.ts`, `src/commands/doctor.ts`): az agentek szó szerint továbbadják. Titok nem
   kerülhet bele, és nem buzdíthat képernyőkép, `.aria.yaml` vagy levéltartalom nyilvános
   feltöltésére. A `SKILL.md` Kilépési kódok táblája ugyanabban a PR-ben.
-- **npm-kiadás** (`npm publish`, csak a tulajdonos kérésére): ugyanabban a PR-ben töröld az
-  „Állapot” bekezdést és a rá utaló „közzétételig” megjegyzéseket ebből a fájlból, a
+- **npm-kiadás** (`npm publish`, csak a tulajdonos kérésére): az első kiadás UTÁN, külön
+  PR-ben (miután az `npm view tarhely-cli` már a kiadott verziót mutatja) töröld az „Állapot”
+  bekezdést és a rá utaló „közzétételig” megjegyzéseket ebből a fájlból, a
   `README.md`-ből (a magyar és az angol részből) és a `SKILL.md`-ből, a `SKILL.md`
   `description` mezőjének „not published yet” mondatát is.
+
+## Kiadás
+
+A kiadást a tulajdonos indítja (2026-12-12, #24, #8). A közzététel a
+`.github/workflows/release.yml`-ből megy: a `build` job (nincs OIDC-jog) lintel, tesztel, épít,
+ellenőrzi a csomag tartalmát és `npm pack`-kal tarballt készít; a `publish` job (`npm` GitHub
+environment, `id-token: write`) pontosan azt a tarballt publikálja `--provenance`-szel. A
+workflow csak olyan tagről fut, amelynek a commitja a `main`-ben van, és amelynek a neve
+(`v<verzió>`) egyezik a `package.json` verziójával. Tárolt token nincs, kivéve az első
+kiadást (lásd lent).
+
+Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm-en):
+
+1. GitHub environment `npm`: csak `v*` tagről indulhat, kötelező jóváhagyó a tulajdonos.
+   (Ellenőrzés: Settings → Environments.)
+2. Első kiadás: az `npm trust` csak már létező csomagra működik, ezért a `v0.1.0`-t egy
+   egyszeri granular npm-token publikálja (írási jog az „All packages” körre, mert a még nem
+   létező csomag nem választható ki; lejárat legfeljebb 7 nap; 2FA-megkerülés): tedd az `npm`
+   environment `NPM_TOKEN` secretjébe, és a kiadás után töröld a secretet és a tokent az npm-en.
+3. A következő kiadás előtt (nem korábban: a trust-beállításnak 2 napon belül sikeres
+   publikálással kell bizonyulnia, különben lejár): `npm trust github tarhely-cli --repo
+   godavid/tarhely-cli --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon
+   2FA). Ettől kezdve a kiadások tokent nem használnak. A `package.json` `publishConfig.provenance` miatt a helyi
+   `npm publish` provenance-hibával bukik: a workflow a szándékolt út.
+
+Egy kiadás menete:
+
+1. Kiadási PR: a `package.json` `version` mezője. Az „Állapot” bekezdések (a „nincs közzétéve,
+   ne futtass `npx tarhely-cli`-t” figyelmeztetés) a `main`-en maradnak, amíg a közzététel nem
+   igazolt: a név nincs lefoglalva, és egy idegen csomag megkapná a belépőt. A kiadott csomag
+   README-je még az Állapot-bekezdést hordozza; a törlés (lásd „Ha ehhez nyúlsz”, npm-kiadás)
+   a következő kiadással kerül a csomagba.
+2. Helyi próba (nem publikál): `rm -rf dist && pnpm build && node scripts/check-pack.mjs`; csak
+   a `dist`, `skills`, `README.md`, `LICENSE` és a `package.json` kerülhet a csomagba.
+3. Tag és GitHub Release a `main` kiadási commitjára: `gh release create v<verzió>
+   --generate-notes --target main`. A Release közzététele indítja a `release.yml`-t
+   (`workflow_dispatch`-csal ugyanarra a tagre is futtatható); a `publish` job a tulajdonos
+   jóváhagyására vár.
 
 ## Szótár
 
@@ -202,7 +244,8 @@ trigger-szavak maradnak.
   utótaggal. A `main`-re közvetlenül ne pusholj.
 - CI (`.github/workflows/ci.yml`, `check` job, minden PR-en és a `main`-re pusholáskor):
   `pnpm install --frozen-lockfile` → `pnpm lint` → `pnpm typecheck` → `pnpm test` →
-  `pnpm build` → gitleaks a teljes git-történeten. Titok a történetben is bukást okoz, és
+  `pnpm build` → `node scripts/check-pack.mjs` (a csomag tartalma) → gitleaks a teljes
+  git-történeten. Titok a történetben is bukást okoz, és
   törlés után is ott marad (publikus repó).
 - A Markdown formáját és tartalmát semmi nem ellenőrzi: a `biome.jsonc` csak a `src/`, a
   `test/` és a JSON-fájlokat nézi. Titokmintára viszont a gitleaks a Markdownt is átvizsgálja

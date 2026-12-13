@@ -1,0 +1,120 @@
+name: Release
+
+# Kiadás az npm-re, provenance-szel. A tulajdonos indítja: GitHub Release közzététele a
+# v<verzió> tagre, vagy kézi indítás ugyanarra a tagre. Lépések, egyszeri beállítás és az
+# első kiadás: AGENTS.md, Kiadás.
+#
+# Két job: a `build` nem kap OIDC-jogot, itt fut minden harmadik féltől származó kód
+# (függőségek, tesztek, build); a `publish` csak a kész tarballt kapja meg és publikálja, a
+# `npm` environmenttel védve (csak v* tagről, a tulajdonos jóváhagyásával). Az npm trusted
+# publishing (OIDC) a repóhoz, a release.yml fájlnévhez és az `npm` environmenthez van kötve.
+# Az actionök commit SHA-ra vannak rögzítve.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Csak tagről: a release-esemény és a kézi indítás is a tag ref-jén fut.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: A tag a main egy commitjára mutat, és egyezik a package.json verziójával
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::a tag (${GITHUB_REF_NAME}) commitja nincs a main-ben"
+            exit 1
+          fi
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::a tag (${GITHUB_REF_NAME}) nem egyezik a package.json verziójával (v${version})"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Tiszta build
+        run: |
+          rm -rf dist
+          pnpm build
+      - name: A csomag tartalma
+        run: node scripts/check-pack.mjs
+      - name: Tarball
+        run: |
+          mkdir -p "${RUNNER_TEMP}/pack"
+          npm pack --ignore-scripts --pack-destination "${RUNNER_TEMP}/pack"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/pack/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) és provenance
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tarball
+          path: pack
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm >= 11.5.1 (a trusted publishing feltétele)
+        run: |
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)"
+      - name: A tarball azonossága és publishConfig-ja
+        # A build job kódot futtat (függőségek, tesztek): a publish csak azt adja fel, ami
+        # tarhely-cli, pontosan a tag verziója, és amelynek a publishConfig-ja a várt (a
+        # csomag publishConfig.registry-je átirányíthatná az OIDC-cserét vagy a tokent).
+        # A manifestet az npm saját pacote-ja oldja fel, ugyanúgy, mint a publish.
+        run: |
+          set -eu
+          set -- pack/*.tgz
+          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::pontosan egy tarball kell"; exit 1; }
+          cat > "${RUNNER_TEMP}/verify-tarball.cjs" <<'EOF'
+          const path = require("node:path");
+          const cp = require("node:child_process");
+          const root = cp.execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
+          const pacote = require(path.join(root, "npm", "node_modules", "pacote"));
+          const want = JSON.stringify({ access: "public", provenance: true });
+          pacote.manifest(`file:${path.resolve(process.argv[2])}`, {}).then((m) => {
+            const ok = m.name === "tarhely-cli" && `v${m.version}` === process.env.GITHUB_REF_NAME &&
+              JSON.stringify(m.publishConfig) === want;
+            console.log(JSON.stringify({ name: m.name, version: m.version, publishConfig: m.publishConfig, ok }));
+            process.exit(ok ? 0 : 1);
+          });
+          EOF
+          node "${RUNNER_TEMP}/verify-tarball.cjs" "$1"
+      - name: Közzététel (provenance)
+        # Az első kiadásnál az `npm` environment NPM_TOKEN secretje adja a jogot (AGENTS.md,
+        # Kiadás); utána nincs secret, és az npm az OIDC-tokent használja.
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish ./pack/*.tgz --provenance --access public --registry https://registry.npmjs.org/

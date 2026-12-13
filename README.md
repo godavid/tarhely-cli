@@ -38,6 +38,9 @@ npx tarhely-cli download        # utána: az új levelek a ./tarhely mappába
 - Kilistázza az elérhető postafiókokat (személyes, illetve az általad képviselt cégek).
 - Letölti a beérkezett leveleket egyenként, levelenként egy mappába, kibontja a zipet,
   és jegyzéket vezet (`index.jsonl`), ezért újrafuttatva csak az újakat hozza.
+- A letöltés hatósági iratot hoz le. Nem ismert, hogy a portál ezt átvételnek tekinti-e,
+  vagy letöltési igazolást indít-e, ezért csak azt töltsd le, amire szükséged van. Ha agent
+  futtatja, a `download` előtt a `list` kimenetét neked kell jóváhagynod.
 - **Nem** küld levelet, **nem** töröl, **nem** nyúl a tartós tárhoz, **nem** intéz ügyet.
   Ha később jön e-Papír támogatás, az is csak piszkozatot készít majd; a küldés gombot
   mindig te nyomod meg.
@@ -137,8 +140,8 @@ npx skills add godavid/tarhely-cli
 
 Utána elég ennyit mondanod az agentnek: *„Töltsd le a tárhelyem új leveleit, és mondd
 el, mi jött.”* Az agent lefuttatja a `doctor`-t, ha kell, megkér, hogy a saját
-terminálodban futtasd az `init`-et (a belépőt soha nem kéri el a chatben), majd letölti
-és elolvassa a leveleket a mappából.
+terminálodban futtasd az `init`-et (a belépőt soha nem kéri el a chatben), kilistázza az új
+leveleket és megmutatja neked, a jóváhagyásod után letölti őket, majd elolvassa a mappából.
 
 Agenteknek a gépi felület a `--json` kapcsoló: a stdout-ra egyetlen JSON-objektum
 kerül, a kilépési kód pedig a hiba osztályát adja (lásd lent). Hibás kapcsolónál, rossz
