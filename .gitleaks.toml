@@ -24,5 +24,5 @@ paths = [
 regexes = [
   '''^1704067200000$''',            # test/api.test.ts: erkezesiDatum (2024-01-01 UTC, ms)
   '''^12345678901234567890$''',     # test/totp.test.ts: az RFC 6238 teszt-seed ASCII alakja
-  '''^00000001(20[0-9]{2})[0-9]{12}$''', # a szintetikus érkeztetési számok: 00000001 + év + sorszám (AGENTS.md)
+  '''^000000012[0-9]*$''',          # a szintetikus érkeztetési számok és csonkításaik: 00000001 + év + sorszám (AGENTS.md)
 ]
