@@ -196,19 +196,22 @@ Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm
    (Az environmentet az első kiadás előtt az ügynök létrehozta; a Settings → Environments
    alatt ellenőrizhető.)
 2. Első kiadás: az `npm trust` csak már létező csomagra működik, ezért a `v0.1.0`-t egy
-   egyszeri, csak erre a csomagra érvényes granular npm-token (írási jog, 2FA-megkerülés)
-   publikálja: tedd az `npm` environment `NPM_TOKEN` secretjébe, és a kiadás után töröld a
-   secretet és a tokent az npm-en.
-3. Közvetlenül az első kiadás után: `npm trust github tarhely-cli --repo godavid/tarhely-cli
-   --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon 2FA). A későbbi
-   kiadások tokent nem használnak. A `package.json` `publishConfig.provenance` miatt a helyi
+   egyszeri granular npm-token publikálja (írási jog az „All packages” körre, mert a még nem
+   létező csomag nem választható ki; lejárat legfeljebb 7 nap; 2FA-megkerülés): tedd az `npm`
+   environment `NPM_TOKEN` secretjébe, és a kiadás után töröld a secretet és a tokent az npm-en.
+3. A következő kiadás előtt (nem korábban: a trust-beállításnak 2 napon belül sikeres
+   publikálással kell bizonyulnia, különben lejár): `npm trust github tarhely-cli --repo
+   godavid/tarhely-cli --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon
+   2FA). Ettől kezdve a kiadások tokent nem használnak. A `package.json` `publishConfig.provenance` miatt a helyi
    `npm publish` provenance-hibával bukik: csak a workflow publikálhat.
 
 Egy kiadás menete:
 
 1. Kiadási PR: a `package.json` `version` mezője; az első kiadásnál az „Állapot” bekezdések és
    a rájuk utaló „közzétételig” megjegyzések törlése is (lásd „Ha ehhez nyúlsz”, npm-kiadás), hogy
-   a csomagba már a kiadott állapot kerüljön.
+   a csomagba már a kiadott állapot kerüljön. Ezt a PR-t csak akkor olvaszd be, amikor a
+   kiadást azonnal jóváhagyod: a név nincs lefoglalva, amíg a `v<verzió>` közzététele nem sikerült,
+   és az Állapot-bekezdések törlése után a doksi már kiadott csomagot ír.
 2. Helyi próba (nem publikál): `rm -rf dist && pnpm build && node scripts/check-pack.mjs`; csak
    a `dist`, `skills`, `README.md`, `LICENSE` és a `package.json` kerülhet a csomagba.
 3. Tag és GitHub Release a `main` kiadási commitjára: `gh release create v<verzió>

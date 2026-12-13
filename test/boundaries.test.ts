@@ -130,9 +130,6 @@ const LAYER_RULES: readonly LayerRule[] = [
 ];
 
 function matches(pattern: string, target: string): boolean {
-  if (pattern === "*") {
-    return true;
-  }
   return pattern.endsWith("/*") ? target.startsWith(pattern.slice(0, -1)) : target === pattern;
 }
 
