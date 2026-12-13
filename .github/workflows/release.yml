@@ -85,29 +85,36 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: A tarball azonossága (név és verzió egyezik a taggel)
-        # A build job kódot futtat (függőségek, tesztek): a publish csak azt adja fel, ami
-        # tarhely-cli és pontosan a tag verziója.
-        run: |
-          set -eu
-          set -- pack/*.tgz
-          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::pontosan egy tarball kell"; exit 1; }
-          # Az npm saját manifest-feloldásával (ugyanaz, mint a publish): a --dry-run nem
-          # publikál és nem kér tokent.
-          id="$(npm publish --dry-run --json --ignore-scripts "./$1" 2>/dev/null |
-            node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const k = Object.keys(o); process.stdout.write(k.length === 1 ? String(o[k[0]].id) : "")')"
-          want="tarhely-cli@${GITHUB_REF_NAME#v}"
-          if [ "${id}" != "${want}" ]; then
-            echo "::error::a tarball (${id:-ismeretlen}) nem ${want}"
-            exit 1
-          fi
       - name: npm >= 11.5.1 (a trusted publishing feltétele)
         run: |
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)"
+      - name: A tarball azonossága és publishConfig-ja
+        # A build job kódot futtat (függőségek, tesztek): a publish csak azt adja fel, ami
+        # tarhely-cli, pontosan a tag verziója, és amelynek a publishConfig-ja a várt (a
+        # csomag publishConfig.registry-je átirányíthatná az OIDC-cserét vagy a tokent).
+        # A manifestet az npm saját pacote-ja oldja fel, ugyanúgy, mint a publish.
+        run: |
+          set -eu
+          set -- pack/*.tgz
+          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::pontosan egy tarball kell"; exit 1; }
+          cat > "${RUNNER_TEMP}/verify-tarball.cjs" <<'EOF'
+          const path = require("node:path");
+          const cp = require("node:child_process");
+          const root = cp.execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
+          const pacote = require(path.join(root, "npm", "node_modules", "pacote"));
+          const want = JSON.stringify({ access: "public", provenance: true });
+          pacote.manifest(`file:${path.resolve(process.argv[2])}`, {}).then((m) => {
+            const ok = m.name === "tarhely-cli" && `v${m.version}` === process.env.GITHUB_REF_NAME &&
+              JSON.stringify(m.publishConfig) === want;
+            console.log(JSON.stringify({ name: m.name, version: m.version, publishConfig: m.publishConfig, ok }));
+            process.exit(ok ? 0 : 1);
+          });
+          EOF
+          node "${RUNNER_TEMP}/verify-tarball.cjs" "$1"
       - name: Közzététel (provenance)
         # Az első kiadásnál az `npm` environment NPM_TOKEN secretje adja a jogot (AGENTS.md,
         # Kiadás); utána nincs secret, és az npm az OIDC-tokent használja.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish ./pack/*.tgz --provenance --access public
+        run: npm publish ./pack/*.tgz --provenance --access public --registry https://registry.npmjs.org/
