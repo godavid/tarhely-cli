@@ -4,10 +4,10 @@
 
 import type { Page } from "playwright";
 import { launchBrowser } from "./browser.js";
-import { TarhelyError } from "./errors.js";
+import { EXIT_CODES, TarhelyError, withEnvLoginHint } from "./errors.js";
 import { loginToKau } from "./kau/login.js";
 import type { Reporter } from "./report.js";
-import type { CredentialStore } from "./store/credentials.js";
+import { type CredentialStore, ENV_KEYS } from "./store/credentials.js";
 import {
   attachApiListeners,
   type MailboxRef,
@@ -53,10 +53,28 @@ export async function withSession<T>(
     if (loggedIn || safeBeforeSecrets) {
       await options.reporter.capture(browser.page, "error");
     }
-    throw error;
+    throw withEnvHint(error, options.store);
   } finally {
     await browser.close();
   }
+}
+
+// A belépési hiba alapértelmezett tanácsa az `init` (kulcstartó). Env-belépőnél az env előbb
+// van a kulcstartónál, ezért az `init` nem segít: az env-et kell javítani.
+function withEnvHint(error: unknown, store: CredentialStore): unknown {
+  if (!(error instanceof TarhelyError) || error.code !== EXIT_CODES.loginFailed) {
+    return error;
+  }
+  let fromEnv = false;
+  try {
+    fromEnv = store.source() === "env";
+  } catch {
+    return error;
+  }
+  if (!fromEnv) {
+    return error;
+  }
+  return withEnvLoginHint(error, Object.values(ENV_KEYS));
 }
 
 /** A `--mailbox` értéke: `all`, sorszám (1-től), vagy a név egy részlete. */

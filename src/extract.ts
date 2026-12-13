@@ -75,6 +75,11 @@ export function extractZip(bytes: Buffer, targetDir: string): string[] {
   if (targets.size !== normalizedPaths.length || targets.has(".") || nestedConflict) {
     throw new Error("Ütköző útvonalak a zipben, a kibontás leáll.");
   }
+  // Egy pontosan `__proto__` nevű bejegyzés nem saját kulcsként kerül az `unzipSync`
+  // eredményébe, így némán kimaradna: a szűrőn átment nevek száma nem térhet el.
+  if (Object.keys(entries).length !== normalizedPaths.length) {
+    throw new Error("A zip egy bejegyzése nem bontható ki (gyanús név), a kibontás leáll.");
+  }
   const written: string[] = [];
 
   for (const [name, data] of Object.entries(entries)) {

@@ -1,8 +1,10 @@
 // A letöltött levelek jegyzéke: `<out>/index.jsonl`, soronként egy levél.
 // Ez egyben a „már letöltött" lista is, ezért a `download` idempotens.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { EXIT_CODES, TarhelyError } from "../errors.js";
 
 export interface IndexEntry {
   readonly eid: string;
@@ -24,15 +26,69 @@ export interface IndexEntry {
 
 export const INDEX_FILE = "index.jsonl";
 
+function parseLine(line: string): IndexEntry | null {
+  try {
+    const value: unknown = JSON.parse(line);
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as IndexEntry)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Az index bejegyzései. Az utolsó nem üres sor csonka lehet (megszakadt írás): az kimarad,
+ * a levél a következő futáson újra jelölt lesz. Bármely más hibás sor hiba, a fájl útjával
+ * és a sor számával.
+ */
 export function readIndex(outDir: string): IndexEntry[] {
   const path = join(outDir, INDEX_FILE);
   if (!existsSync(path)) {
     return [];
   }
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line) as IndexEntry);
+  const lines = readFileSync(path, "utf8").split("\n");
+  let last = lines.length - 1;
+  while (last >= 0 && lines[last]?.trim() === "") {
+    last -= 1;
+  }
+  const entries: IndexEntry[] = [];
+  lines.forEach((line, position) => {
+    if (line.trim() === "") {
+      return;
+    }
+    const entry = parseLine(line);
+    if (entry !== null) {
+      entries.push(entry);
+    } else if (position !== last) {
+      throw new TarhelyError(
+        EXIT_CODES.unknown,
+        `Hibás sor az index fájlban: ${path}, ${position + 1}. sor.`,
+        "Javítsd vagy töröld a sort (a levél a következő futáson újra letöltődik), majd futtasd újra."
+      );
+    }
+  });
+  return entries;
+}
+
+// A csonka utolsó sort hozzáfűzés előtt le kell vágni, a hiányzó sorvéget pótolni: különben
+// az új bejegyzés a csonka sor végére tapadna, és két levél jegyzéke is elveszne.
+function healIndex(path: string): void {
+  if (!existsSync(path)) {
+    return;
+  }
+  const content = readFileSync(path, "utf8");
+  if (content === "") {
+    return;
+  }
+  const body = content.endsWith("\n") ? content.slice(0, -1) : content;
+  const cut = body.lastIndexOf("\n") + 1;
+  const tail = body.slice(cut);
+  if (tail.trim() !== "" && parseLine(tail) === null) {
+    writeFileSync(path, content.slice(0, cut), { encoding: "utf8", mode: 0o600 });
+  } else if (!content.endsWith("\n")) {
+    appendFileSync(path, "\n", { encoding: "utf8", mode: 0o600 });
+  }
 }
 
 export function knownIds(entries: readonly IndexEntry[]): Set<string> {
@@ -43,6 +99,7 @@ export function appendIndex(outDir: string, entry: IndexEntry): void {
   mkdirSync(outDir, { recursive: true, mode: 0o700 });
   // A `mode` csak a fájl létrehozásakor érvényesül: a meglévő index.jsonl
   // jogosultságait a későbbi hozzáfűzések nem bántják.
+  healIndex(join(outDir, INDEX_FILE));
   appendFileSync(join(outDir, INDEX_FILE), `${JSON.stringify(entry)}\n`, {
     encoding: "utf8",
     mode: 0o600

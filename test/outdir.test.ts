@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -56,5 +56,41 @@ describe("assertOutDirNotCommittable", () => {
 
   it("allows a directory outside any git work tree", () => {
     expect(() => assertOutDirNotCommittable(join(tempDir(), "tarhely"))).not.toThrow();
+  });
+});
+
+describe("assertOutDirNotCommittable through a symlink", () => {
+  // A git 128-as kóddal lép ki, ha az útvonalban symlink van: az őr nem engedheti át némán.
+  function symlinkToRepoDir(): { repo: string; link: string } {
+    const repo = tempRepo();
+    mkdirSync(join(repo, "data"));
+    const link = join(tempDir(), "link");
+    symlinkSync(join(repo, "data"), link);
+    return { repo, link };
+  }
+
+  it("refuses an --out path that is a symlink to a non-ignored work tree folder", () => {
+    const { link } = symlinkToRepoDir();
+    expect(() => assertOutDirNotCommittable(join(link, "out"))).toThrow(/git-repóban van/);
+  });
+
+  it("refuses a --debug-dir path that is a symlink to a non-ignored work tree folder", () => {
+    const { link } = symlinkToRepoDir();
+    expect(() => assertOutDirNotCommittable(join(link, "debug"), "debug")).toThrow(/--debug-dir/);
+  });
+
+  it("allows a symlink to an ignored work tree folder", () => {
+    const repo = tempRepo("/data/\n");
+    mkdirSync(join(repo, "data"));
+    const link = join(tempDir(), "link");
+    symlinkSync(join(repo, "data"), link);
+    expect(() => assertOutDirNotCommittable(join(link, "out"))).not.toThrow();
+  });
+
+  it("allows a symlink to a folder outside any git work tree", () => {
+    const target = tempDir();
+    const link = join(tempDir(), "link");
+    symlinkSync(target, link);
+    expect(() => assertOutDirNotCommittable(join(link, "out"))).not.toThrow();
   });
 });

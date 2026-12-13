@@ -115,9 +115,14 @@ export async function main(args: readonly string[]): Promise<number> {
     process.stdout.write(`${readVersion()}\n`);
     return EXIT_CODES.ok;
   }
-  if (parsed.help || parsed.command === null) {
+  if (parsed.help) {
     process.stdout.write(USAGE);
-    return parsed.help ? EXIT_CODES.ok : EXIT_CODES.unknown;
+    return EXIT_CODES.ok;
+  }
+  if (parsed.command === null) {
+    // Hiba: a stdout `--json` mellett is csak gépi JSON lehet, ezért minden a stderr-re megy.
+    process.stderr.write(`Hiányzik a parancs.\n\n${USAGE}`);
+    return EXIT_CODES.unknown;
   }
 
   const reporter = createReporter({ json: parsed.json, debugDir: parsed.debugDir });

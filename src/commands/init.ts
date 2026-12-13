@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 
 import { isChromiumInstalled } from "../browser.js";
+import { EXIT_CODES, TarhelyError } from "../errors.js";
 import { chromiumInstallCommand, invocationPrefix, playwrightCliPath } from "../invocation.js";
 import { isValidTotpSeed } from "../kau/totp.js";
 import { ask, askHidden } from "../prompt.js";
@@ -26,17 +27,48 @@ export async function runInit(options: InitOptions): Promise<number> {
     );
   }
 
+  // Egy kérdésenként nyitott bemenet pipe-on elnyelné a további sorokat, és a belépő
+  // rögzítése nélkül, 0-s kóddal zárulna: terminál nélkül az init megáll.
+  if (!process.stdin.isTTY) {
+    return reporter.fail(
+      new Error("Az init interaktív: saját terminálban (TTY) futtasd, pipe-ból vagy fájlból nem.")
+    );
+  }
+
+  // Az env előbb van a kulcstartónál (store.load), ezért a próba-belépés és minden későbbi
+  // futás az env belépőjével menne, nem a most begépeltével. Hiányos env esetén a source() dob.
+  try {
+    if (store.source() === "env") {
+      return reporter.fail(
+        new TarhelyError(
+          EXIT_CODES.unknown,
+          "A TARHELY_USERNAME, TARHELY_PASSWORD és TARHELY_TOTP_SEED env-változók be vannak állítva, és megelőzik a kulcstartót: az init nem a begépelt belépőt próbálná ki.",
+          "Futtasd az init-et az env-változók nélkül (pl. env -u TARHELY_USERNAME -u TARHELY_PASSWORD -u TARHELY_TOTP_SEED), vagy javítsd az env-et."
+        )
+      );
+    }
+  } catch (error) {
+    return reporter.fail(error);
+  }
+
   reporter.info("Ügyfélkapu+ belépő rögzítése a rendszer kulcstartójába.");
   reporter.info("A jelszó és a TOTP-seed gépelés közben nem látszik.\n");
 
-  const username = await ask("Ügyfélkapu felhasználónév: ");
-  const password = await askHidden("Jelszó: ");
-  let totpSeed = await askHidden("TOTP-seed (a hitelesítő alkalmazás kézi beviteli kulcsa): ");
-  while (!isValidTotpSeed(totpSeed)) {
-    reporter.info(
-      "Ez nem érvényes base32 kulcs. A QR-kód melletti betű-szám sorozat kell, szóközök nélkül."
-    );
-    totpSeed = await askHidden("TOTP-seed: ");
+  let username: string;
+  let password: string;
+  let totpSeed: string;
+  try {
+    username = await ask("Ügyfélkapu felhasználónév: ");
+    password = await askHidden("Jelszó: ");
+    totpSeed = await askHidden("TOTP-seed (a hitelesítő alkalmazás kézi beviteli kulcsa): ");
+    while (!isValidTotpSeed(totpSeed)) {
+      reporter.info(
+        "Ez nem érvényes base32 kulcs. A QR-kód melletti betű-szám sorozat kell, szóközök nélkül."
+      );
+      totpSeed = await askHidden("TOTP-seed: ");
+    }
+  } catch (error) {
+    return reporter.fail(error);
   }
   if (username === "" || password === "") {
     return reporter.fail(new Error("A felhasználónév és a jelszó nem lehet üres."));

@@ -108,7 +108,9 @@ export function createCredentialStore(
 
 // A natív modult lustán töltjük: a `--help` és a tesztek ne függjenek tőle, és
 // a hiányzó kulcstartó-háttér (pl. csupasz Linux) érthető üzenettel bukjon.
-export function createSystemKeyring(): KeyringAdapter {
+export function createSystemKeyring(
+  load: () => ReturnType<typeof requireKeyring> = requireKeyring
+): KeyringAdapter {
   type Entry = {
     getPassword(): string | null;
     setPassword(value: string): void;
@@ -120,7 +122,7 @@ export function createSystemKeyring(): KeyringAdapter {
     if (entry === null) {
       let mod: { Entry: new (service: string, account: string) => Entry };
       try {
-        mod = requireKeyring();
+        mod = load();
       } catch (error) {
         throw new TarhelyError(
           EXIT_CODES.unknown,
@@ -133,15 +135,26 @@ export function createSystemKeyring(): KeyringAdapter {
     return entry;
   }
 
+  // A könyvtár a hiányzó bejegyzésre `null`-t (get) és `false`-t (delete) ad, minden
+  // más hibára (zárolt vagy megtagadott kulcstartó, többértelmű bejegyzés) dob. Ez utóbbi
+  // nem lehet „nincs belépő": a forget hamisan 0-t adna, és a titok a kulcstartóban maradna.
+  function failure(action: string, error: unknown): TarhelyError {
+    if (error instanceof TarhelyError) {
+      return error;
+    }
+    return new TarhelyError(
+      EXIT_CODES.unknown,
+      `A kulcstartó nem engedte a(z) ${action} műveletet: ${error instanceof Error ? error.message : String(error)}`,
+      "Oldd fel vagy engedélyezd a rendszer kulcstartóját (pl. macOS Keychain), majd futtasd újra; a belépő nem vész el."
+    );
+  }
+
   return {
     get() {
       try {
         return open().getPassword();
       } catch (error) {
-        if (error instanceof TarhelyError) {
-          throw error;
-        }
-        return null;
+        throw failure("olvasás", error);
       }
     },
     set(value) {
@@ -151,10 +164,7 @@ export function createSystemKeyring(): KeyringAdapter {
       try {
         return open().deletePassword();
       } catch (error) {
-        if (error instanceof TarhelyError) {
-          throw error;
-        }
-        return false;
+        throw failure("törlés", error);
       }
     }
   };

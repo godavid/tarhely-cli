@@ -145,7 +145,7 @@ leveleket és megmutatja neked, a jóváhagyásod után letölti őket, majd elo
 
 Agenteknek a gépi felület a `--json` kapcsoló: a stdout-ra egyetlen JSON-objektum
 kerül, a kilépési kód pedig a hiba osztályát adja (lásd lent). Hibás kapcsolónál, rossz
-`--since`/`--max` értéknél vagy ismeretlen parancsnál nincs JSON: a hiba a stderr-en
+`--since`/`--max` értéknél, hiányzó vagy ismeretlen parancsnál nincs JSON: a hiba a stderr-en
 jelenik meg, 1-es kóddal.
 
 ## Biztonság

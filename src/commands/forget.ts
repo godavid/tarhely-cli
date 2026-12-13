@@ -16,7 +16,12 @@ export async function runForget(options: ForgetOptions): Promise<number> {
         new Error("A forget megerősítést kér; --json módban add meg a --yes kapcsolót.")
       );
     }
-    const sure = await confirm("Törlöd az Ügyfélkapu+ belépőt a kulcstartóból?");
+    let sure: boolean;
+    try {
+      sure = await confirm("Törlöd az Ügyfélkapu+ belépőt a kulcstartóból?");
+    } catch (error) {
+      return reporter.fail(error);
+    }
     if (!sure) {
       reporter.info("Nem történt semmi.");
       return reporter.finish({ removed: false });

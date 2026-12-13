@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseCli } from "../src/main.js";
+import { describe, expect, it, vi } from "vitest";
+import { main, parseCli, USAGE } from "../src/main.js";
 
 describe("parseCli", () => {
   it("provides default values when no options are specified", () => {
@@ -93,5 +93,53 @@ describe("parseCli", () => {
 
   it("sets version to true with --version long flag", () => {
     expect(parseCli(["--version"]).version).toBe(true);
+  });
+});
+
+describe("main without a command", () => {
+  function capture() {
+    const out: string[] = [];
+    const err: string[] = [];
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      err.push(String(chunk));
+      return true;
+    });
+    return {
+      out,
+      err,
+      restore: () => {
+        stdout.mockRestore();
+        stderr.mockRestore();
+      }
+    };
+  }
+
+  it("writes the usage to stderr with exit code 1, also with --json", async () => {
+    for (const args of [[], ["--json"]]) {
+      const io = capture();
+      try {
+        expect(await main(args)).toBe(1);
+        expect(io.out).toEqual([]);
+        expect(io.err.join("")).toContain("Hiányzik a parancs");
+        expect(io.err.join("")).toContain(USAGE);
+      } finally {
+        io.restore();
+      }
+    }
+  });
+
+  it("writes the usage to stdout with exit code 0 for --help", async () => {
+    const io = capture();
+    try {
+      expect(await main(["--help"])).toBe(0);
+      expect(io.out.join("")).toBe(USAGE);
+      expect(io.err).toEqual([]);
+    } finally {
+      io.restore();
+    }
   });
 });
