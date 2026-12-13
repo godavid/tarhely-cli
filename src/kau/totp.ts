@@ -53,6 +53,19 @@ export function secondsLeftInWindow(atSeconds: number, stepSeconds = 30): number
   return stepSeconds - (Math.floor(atSeconds) % stepSeconds);
 }
 
+/**
+ * Igaz, ha a seed base32-ként dekódolható és nem üres: a portál megszólítása előtti szűrő. Szándékosan
+ * enyhébb az `isValidTotpSeed`-nél (nincs 10 bájtos alsó határ), hogy egy eddig működő, rövid env-seedet
+ * ne tiltson ki.
+ */
+export function isDecodableTotpSeed(seed: string): boolean {
+  try {
+    return base32Decode(seed).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Igaz, ha a seed dekódolható és kódot lehet belőle képezni. */
 export function isValidTotpSeed(seed: string): boolean {
   try {

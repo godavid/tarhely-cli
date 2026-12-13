@@ -12,7 +12,7 @@
 import type { Page } from "playwright";
 
 import { loginFailedError, portalChangedError } from "../errors.js";
-import { isValidTotpSeed, secondsLeftInWindow, totpCode } from "./totp.js";
+import { isDecodableTotpSeed, secondsLeftInWindow, totpCode } from "./totp.js";
 
 export interface LoginOptions {
   readonly targetUrl: string;
@@ -163,7 +163,7 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
   const { targetUrl, username, password, totpSeed } = options;
 
   // A portál megszólítása előtt: egy hibás seed ne hagyjon félbehagyott belépést.
-  if (!isValidTotpSeed(totpSeed)) {
+  if (!isDecodableTotpSeed(totpSeed)) {
     throw loginFailedError("a TOTP-seed nem érvényes base32 kulcs");
   }
 

@@ -60,6 +60,24 @@ describe("fillSecret", () => {
 });
 
 describe("loginToKau", () => {
+  it("accepts a short but decodable seed: only an undecodable seed is stopped before the portal", async () => {
+    const calls: string[] = [];
+    const page = {
+      goto: async (url: string) => {
+        calls.push(url);
+        throw new Error("stop here");
+      }
+    } as unknown as Page;
+    await expect(
+      loginToKau(
+        page,
+        { targetUrl: "https://tarhely.gov.hu", username: "u", password: "p", totpSeed: "GEZDGNBV" },
+        () => {}
+      )
+    ).rejects.toThrow("stop here");
+    expect(calls).toEqual(["https://tarhely.gov.hu"]);
+  });
+
   it("rejects a malformed TOTP seed before the portal is contacted", async () => {
     const calls: string[] = [];
     const page = {

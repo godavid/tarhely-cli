@@ -3,7 +3,7 @@
 import { isChromiumInstalled } from "../browser.js";
 import { EXIT_CODES, TarhelyError } from "../errors.js";
 import { chromiumInstallCommand, invocationPrefix } from "../invocation.js";
-import { isValidTotpSeed } from "../kau/totp.js";
+import { isDecodableTotpSeed } from "../kau/totp.js";
 import type { Reporter } from "../report.js";
 import type { CredentialStore } from "../store/credentials.js";
 import { TARHELY_URL } from "../tarhely/api.js";
@@ -55,7 +55,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   try {
     const credentials = store.load();
     credentialsOk = credentials !== null;
-    seedInvalid = credentials !== null && !isValidTotpSeed(credentials.totpSeed);
+    seedInvalid = credentials !== null && !isDecodableTotpSeed(credentials.totpSeed);
     checks.push({
       name: "belepo",
       ok: credentialsOk && !seedInvalid,

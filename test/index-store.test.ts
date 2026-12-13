@@ -91,6 +91,12 @@ describe("readIndex with a damaged index", () => {
     expect(fs.readFileSync(path.join(dir, INDEX_FILE), "utf8").split("\n")).toHaveLength(3);
   });
 
+  it("does not read the whole index when it already ends with a newline", () => {
+    const dir = tempIndex(`${JSON.stringify(sampleEntry1)}\n`);
+    appendIndex(dir, sampleEntry2);
+    expect(readIndex(dir)).toEqual([sampleEntry1, sampleEntry2]);
+  });
+
   it("adds the missing newline after a complete last line", () => {
     const dir = tempIndex(JSON.stringify(sampleEntry1));
     appendIndex(dir, sampleEntry2);
