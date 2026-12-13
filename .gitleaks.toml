@@ -26,3 +26,10 @@ regexes = [
   '''^12345678901234567890$''',     # test/totp.test.ts: az RFC 6238 teszt-seed ASCII alakja
   '''^000000012[0-9]*$''',          # a szintetikus érkeztetési számok és csonkításaik: 00000001 + év + sorszám (AGENTS.md)
 ]
+
+# Az alap szabályok közül egyetlen ismert, kitalált teszt-jelszó (test/login.test.ts a bughunt-ágon).
+[allowlist]
+description = "Kitalált teszt-jelszó"
+regexes = [
+  '''^pelda-jelszo-[0-9]+$''',
+]
