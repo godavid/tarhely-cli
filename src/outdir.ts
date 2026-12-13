@@ -3,8 +3,8 @@
 // a letöltés el sem indul.
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
 import { EXIT_CODES, TarhelyError } from "./errors.js";
 
@@ -14,15 +14,31 @@ export function assertOutDirNotCommittable(
   kind: "download" | "debug" = "download"
 ): void {
   const absolute = resolve(outDir);
-  const cwd = nearestExistingDir(absolute);
+  const existing = nearestExistingDir(absolute);
+  // A symlinken át megadott útvonalat a git nem követi (128-as kód, „outside repository”
+  // vagy „beyond a symbolic link”), ezért a legközelebbi létező szülőt feloldjuk.
+  const cwd = realpathSync(existing);
+  const real = join(cwd, relative(existing, absolute));
   // Próbafájl a mappán belül: a könyvtárra vonatkozó minta (`/tarhely/`) akkor is
   // illeszkedik, ha a mappa még nem létezik. A név kiterjesztés nélküli, hogy
   // egy `*.jsonl`-szerű fájlminta ne adjon hamis biztonságot.
-  const probe = join(absolute, ".tarhely-cli-probe");
-  const status = gitStatus(cwd, ["check-ignore", "-q", "--", probe]);
-  // 0: ignorálva · 128: nem git-munkafa (vagy nincs git) · 1: commitolható lenne
-  if (status !== 1) return;
+  const probe = join(real, ".tarhely-cli-probe");
+  const check = git(cwd, ["check-ignore", "-q", "--", probe]);
+  // 0: ignorálva · 1: commitolható lenne · más: a git nem tudott dönteni
+  if (check.status === 0) return;
   const debug = kind === "debug";
+  if (check.status !== 1) {
+    // Csak akkor mehet át, ha bizonyosan nincs git-munkafa (vagy nincs git a gépen);
+    // munkafán belüli vagy ellenőrizhetetlen hiba esetén a letöltés nem indul el.
+    const inside = git(cwd, ["rev-parse", "--is-inside-work-tree"]);
+    const notRepo = inside.status !== 0 && !/dubious ownership/i.test(inside.stderr);
+    if (inside.status === null || notRepo || inside.stdout.trim() === "false") return;
+    throw new TarhelyError(
+      EXIT_CODES.unknown,
+      `Nem tudtam ellenőrizni, hogy ${debug ? "a --debug-dir" : "a letöltési"} mappa (${absolute}) ignorált-e a git-repóban: a letöltés biztonságból nem indul el.`,
+      `Adj meg repón kívüli mappát: ${debug ? "--debug-dir" : "--out"} <mappa>`
+    );
+  }
   throw new TarhelyError(
     EXIT_CODES.unknown,
     debug
@@ -42,13 +58,36 @@ function nearestExistingDir(path: string): string {
   return current;
 }
 
-function gitStatus(cwd: string, args: readonly string[]): number {
+interface GitResult {
+  /** A kilépési kód; null, ha a git nem indítható (nincs a gépen). */
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+function git(cwd: string, args: readonly string[]): GitResult {
   try {
-    execFileSync("git", [...args], { cwd, stdio: "ignore" });
-    return 0;
+    const stdout = execFileSync("git", [...args], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    return { status: 0, stdout, stderr: "" };
   } catch (error) {
-    const status = (error as { status?: number | null }).status;
+    const failure = error as {
+      status?: number | null;
+      code?: string;
+      stdout?: string;
+      stderr?: string;
+    };
     // Nincs git a gépen (ENOENT): nincs mibe commitolni.
-    return typeof status === "number" ? status : 128;
+    if (failure.code === "ENOENT") {
+      return { status: null, stdout: "", stderr: "" };
+    }
+    return {
+      status: typeof failure.status === "number" ? failure.status : 128,
+      stdout: String(failure.stdout ?? ""),
+      stderr: String(failure.stderr ?? "")
+    };
   }
 }

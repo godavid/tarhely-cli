@@ -3,6 +3,7 @@
 import { isChromiumInstalled } from "../browser.js";
 import { EXIT_CODES, TarhelyError } from "../errors.js";
 import { chromiumInstallCommand, invocationPrefix } from "../invocation.js";
+import { isDecodableTotpSeed } from "../kau/totp.js";
 import type { Reporter } from "../report.js";
 import type { CredentialStore } from "../store/credentials.js";
 import { TARHELY_URL } from "../tarhely/api.js";
@@ -50,15 +51,19 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   });
 
   let credentialsOk = false;
+  let seedInvalid = false;
   try {
     const credentials = store.load();
     credentialsOk = credentials !== null;
+    seedInvalid = credentials !== null && !isDecodableTotpSeed(credentials.totpSeed);
     checks.push({
       name: "belepo",
-      ok: credentialsOk,
-      detail: credentialsOk
-        ? `rögzítve (${store.source() === "env" ? "env" : "kulcstartó"}, felhasználó: ${maskUsername(credentials?.username ?? "")})`
-        : `nincs — ${invocationPrefix()} init (saját terminálban)`
+      ok: credentialsOk && !seedInvalid,
+      detail: seedInvalid
+        ? `a TOTP-seed nem érvényes base32 kulcs (${store.source() === "env" ? "javítsd a TARHELY_TOTP_SEED env-változót" : `${invocationPrefix()} init újra rögzíti`})`
+        : credentialsOk
+          ? `rögzítve (${store.source() === "env" ? "env" : "kulcstartó"}, felhasználó: ${maskUsername(credentials?.username ?? "")})`
+          : `nincs — ${invocationPrefix()} init (saját terminálban)`
     });
   } catch (error) {
     checks.push({
@@ -78,9 +83,11 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   const allOk = checks.every((check) => check.ok);
   const code = allOk
     ? EXIT_CODES.ok
-    : credentialsOk
-      ? EXIT_CODES.unknown
-      : EXIT_CODES.noCredentials;
+    : seedInvalid
+      ? EXIT_CODES.loginFailed
+      : credentialsOk
+        ? EXIT_CODES.unknown
+        : EXIT_CODES.noCredentials;
   if (!allOk && !reporter.json) {
     reporter.info("\nVan javítanivaló, lásd a ✗ sorokat.");
   }

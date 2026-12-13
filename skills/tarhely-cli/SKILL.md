@@ -36,8 +36,8 @@ illetve a klón mappájában `pnpm exec playwright install chromium`).
    hiányzik (Node, Chromium, belépő, hálózat).
 3. `--json`-nal futtass minden parancsot (az `init` kivétel: azt csak a felhasználó
    futtatja, `--json` nélkül). A stdout egyetlen JSON-objektum, a kilépési kód a hiba
-   osztályát adja. Kivétel: hibás kapcsolónál, rossz `--since`/`--max` értéknél és
-   ismeretlen parancsnál nincs JSON, a hiba a stderr-en van (1-es kód); ilyenkor a
+   osztályát adja. Kivétel: hibás kapcsolónál, rossz `--since`/`--max` értéknél,
+   hiányzó vagy ismeretlen parancsnál nincs JSON, a hiba a stderr-en van (1-es kód); ilyenkor a
    stderr-t olvasd. Ember-olvasható szöveg csak `--json` nélkül, a stderr-en.
 4. A letöltött iratok hatósági dokumentumok. **Ne küldd el, ne töltsd fel sehová**, ne
    idézd a tartalmukat külső szolgáltatásnak a felhasználó kérése nélkül.
@@ -84,10 +84,10 @@ npx tarhely-cli forget --json --yes                 # CSAK a felhasználó kér�
 | Kód | Jelentés | Mit tegyél |
 | --- | --- | --- |
 | 0 | siker | dolgozd fel a JSON-t; ha `skippedByLimit` > 0, a `--max` korlát (alap: 200) miatt maradt letöltetlen levél: az újrafuttatáshoz kérj jóváhagyást (6. aranyszabály) |
-| 1 | egyéb hiba | olvasd el `error` és `hint` mezőt, mondd el a felhasználónak |
+| 1 | egyéb hiba (pl. zárolt kulcstartó, hibás sor az `index.jsonl`-ben) | olvasd el `error` és `hint` mezőt, mondd el a felhasználónak |
 | 2 | nincs (vagy hiányos) belépő | olvasd el a hibát (`hint`; a `doctor`-nál a `belepo` ellenőrzés `detail`-jét). Kulcstartó-hibánál vagy hiányos `TARHELY_*` env-nél lásd Hibaelhárítás; egyébként kérd meg a felhasználót: futtassa `npx tarhely-cli init` a saját terminálában, majd folytasd |
-| 3 | belépés sikertelen | rossz felhasználónév/jelszó/seed: a felhasználó `init`-tel rögzítse újra; NE találgass |
-| 4 | a portál megváltozott | mondd el a felhasználónak a hibát, és javasolj issue-t a `steps[].step` és `ok` mezőkkel. Az `error` szövege és a `steps[].detail` postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást tartalmazhat: ezek csak a felhasználó átnézése és kitakarása után kerülhetnek az issue-ba. Issue-t csak a felhasználó nyisson. `--debug-dir`-t csak a kérésére használj, repón kívüli mappába (pl. `~/tarhely-debug`). A képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek): ne töltsd fel, ne csatold sehová, és ne tedd git-repóba. A `--debug-dir` git-munkafán belüli, nem ignorált mappába nem ír, és a fájlok csak a felhasználónak olvashatók. A `hint` is a hibaüzenettel javasol issue-t, képet csak kitakarva |
+| 3 | belépés sikertelen | rossz felhasználónév/jelszó/seed (a nem base32 TOTP-seedet a CLI a portál megszólítása előtt jelzi, a `doctor` is): a felhasználó `init`-tel rögzítse újra; ha a `hint` env-változókat nevez meg, az env megelőzi a kulcstartót, ott kell javítani; NE találgass |
+| 4 | a portál megváltozott (ide tartozik az 5000 levélnél hosszabb postafiók-lista is: a lista nem csonkul csendben) | mondd el a felhasználónak a hibát, és javasolj issue-t a `steps[].step` és `ok` mezőkkel. Az `error` szövege és a `steps[].detail` postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást tartalmazhat: ezek csak a felhasználó átnézése és kitakarása után kerülhetnek az issue-ba. Issue-t csak a felhasználó nyisson. `--debug-dir`-t csak a kérésére használj, repón kívüli mappába (pl. `~/tarhely-debug`). A képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek): ne töltsd fel, ne csatold sehová, és ne tedd git-repóba. A `--debug-dir` git-munkafán belüli, nem ignorált mappába nem ír, és a fájlok csak a felhasználónak olvashatók. A `hint` is a hibaüzenettel javasol issue-t, képet csak kitakarva |
 | 5 | részleges letöltés | a `failures` tömb (`{ "eid", "mailbox", "error" }`) mondja, mely levelek buktak; az újrafuttatás újra megpróbálja őket. Felső szintű `error` mező itt nincs. Ha egy `failures[].error` zip-korlátot (2000 bejegyzés, 200 MB kibontva) vagy gyanús, illetve ütköző zip-útvonalat említ, az újrafuttatás nem segít: kérdezd meg a felhasználót, letöltsd-e `--no-extract`-tal, kibontás nélkül |
 
 ## A `download --json` kimenete

@@ -48,6 +48,20 @@ export function loginFailedError(detail: string): TarhelyError {
   );
 }
 
+/**
+ * A belépési hiba tanácsa env-belépőnél: az env előbb van a kulcstartónál, ezért az `init`
+ * (kulcstartó) nem segít, az env-et kell javítani.
+ */
+export function withEnvLoginHint(error: TarhelyError, envKeys: readonly string[]): TarhelyError {
+  const replaced = new TarhelyError(
+    error.code,
+    error.message,
+    `A belépő a ${envKeys.join(", ")} env-változókból jön, és az megelőzi a kulcstartót: javítsd az env-et (az ${invocationPrefix()} init csak a kulcstartót írja).`
+  );
+  replaced.capturable = error.capturable;
+  return replaced;
+}
+
 export function portalChangedError(detail: string): TarhelyError {
   return new TarhelyError(
     EXIT_CODES.portalChanged,

@@ -198,3 +198,19 @@ describe("extractZip", () => {
     }
   );
 });
+
+describe("extractZip with a __proto__ entry", () => {
+  it("stops instead of silently dropping an entry named __proto__", () => {
+    const zip = Buffer.from(
+      zipSync({ __prota__: Buffer.from("rejtett"), "ok.txt": Buffer.from("rendben") })
+    );
+    // A név bájtjai a helyi és a központi fejlécben is: azonos hosszú átírás.
+    const patched = Buffer.from(
+      zip.toString("latin1").replaceAll("__prota__", "__proto__"),
+      "latin1"
+    );
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-extract-"));
+    expect(() => extractZip(patched, target)).toThrow(/nem bontható ki/);
+    expect(fs.readdirSync(target)).toEqual([]);
+  });
+});

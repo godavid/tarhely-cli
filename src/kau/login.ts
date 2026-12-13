@@ -12,7 +12,7 @@
 import type { Page } from "playwright";
 
 import { loginFailedError, portalChangedError } from "../errors.js";
-import { secondsLeftInWindow, totpCode } from "./totp.js";
+import { isDecodableTotpSeed, secondsLeftInWindow, totpCode } from "./totp.js";
 
 export interface LoginOptions {
   readonly targetUrl: string;
@@ -132,6 +132,19 @@ async function clickKauButton(page: Page, step: StepFn): Promise<void> {
   await button.dispatchEvent("click", undefined, { timeout: 5_000 });
 }
 
+/**
+ * Kitölt egy mezőt úgy, hogy a Playwright hibaüzenete (benne a `fill("<érték>")`
+ * hívásnaplóval) soha ne jusson ki: a jelszó, a felhasználónév és a TOTP-kód nem
+ * kerülhet hibaüzenetbe, naplóba vagy `--json` kimenetbe. A hiba fix szövegű.
+ */
+export async function fillSecret(page: Page, selector: string, value: string): Promise<void> {
+  try {
+    await page.fill(selector, value);
+  } catch {
+    throw portalChangedError(`a(z) ${selector} mező nem tölthető ki`);
+  }
+}
+
 async function isVisible(page: Page, selector: string): Promise<boolean> {
   return page
     .locator(selector)
@@ -148,6 +161,11 @@ async function isVisible(page: Page, selector: string): Promise<boolean> {
  */
 export async function loginToKau(page: Page, options: LoginOptions, step: StepFn): Promise<void> {
   const { targetUrl, username, password, totpSeed } = options;
+
+  // A portál megszólítása előtt: egy hibás seed ne hagyjon félbehagyott belépést.
+  if (!isDecodableTotpSeed(totpSeed)) {
+    throw loginFailedError("a TOTP-seed nem érvényes base32 kulcs");
+  }
 
   await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForTimeout(3000);
@@ -176,8 +194,8 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
   await page.waitForTimeout(1200);
   step("kau-form", true);
 
-  await page.fill("#name", username);
-  await page.fill("#password", password);
+  await fillSecret(page, "#name", username);
+  await fillSecret(page, "#password", password);
   await page.getByRole("button", { name: "Bejelentkezés" }).click();
   try {
     await page.waitForSelector("#identifier", { timeout: 30_000 });
@@ -195,7 +213,7 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
   if (remaining < 8) {
     await page.waitForTimeout((remaining + 1) * 1000);
   }
-  await page.fill("#identifier", totpCode(totpSeed, Date.now() / 1000));
+  await fillSecret(page, "#identifier", totpCode(totpSeed, Date.now() / 1000));
   await page.getByRole("button", { name: "Bejelentkezés" }).click();
   await page.waitForLoadState("domcontentloaded");
 

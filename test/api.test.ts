@@ -233,6 +233,48 @@ describe("apiList", () => {
   });
 });
 
+describe("apiList truncation", () => {
+  it("fails with a portal error instead of silently truncating after 50 pages", async () => {
+    let calls = 0;
+    const fakePage: PageLike = {
+      evaluate: async () => {
+        calls += 1;
+        return {
+          status: 200,
+          body: {
+            uzenetek: Array.from({ length: 100 }, (_, i) => ({
+              erkeztetesiSzam: `${calls}-${i}`
+            })),
+            uzenetekSzama: 6000
+          }
+        };
+      }
+    };
+    await expect(apiList(fakePage, testSniffed, testMailbox)).rejects.toMatchObject({
+      code: EXIT_CODES.portalChanged
+    });
+    expect(calls).toBe(50);
+  });
+
+  it("returns every row when the last page completes the total", async () => {
+    const fakePage: PageLike = {
+      evaluate: async (_fn: unknown, request: unknown) => {
+        const page = (request as { payload: { pageNumber: number } }).payload.pageNumber;
+        return {
+          status: 200,
+          body: {
+            uzenetek: Array.from({ length: page === 1 ? 20 : 100 }, (_, i) => ({
+              erkeztetesiSzam: `${page}-${i}`
+            })),
+            uzenetekSzama: 120
+          }
+        };
+      }
+    };
+    expect(await apiList(fakePage, testSniffed, testMailbox)).toHaveLength(120);
+  });
+});
+
 describe("apiDetail", () => {
   it("fetches letter details by registration number", async () => {
     const fakePage: PageLike = {

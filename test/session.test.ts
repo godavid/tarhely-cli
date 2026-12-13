@@ -108,6 +108,33 @@ describe("withSession diagnostics", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("points an env-based login failure at the env, not at init", async () => {
+    mocks.loginToKau.mockRejectedValue(
+      new TarhelyError(EXIT_CODES.loginFailed, "A belépés nem sikerült", "futtasd az init-et")
+    );
+    const envStore = { ...store, source: () => "env" } as unknown as CredentialStore;
+    const error = await withSession({ ...options, store: envStore }, async () => "x").catch(
+      (e: unknown) => e
+    );
+    expect(error).toMatchObject({
+      code: EXIT_CODES.loginFailed,
+      message: "A belépés nem sikerült"
+    });
+    expect((error as TarhelyError).hint).toContain("TARHELY_TOTP_SEED");
+    expect((error as TarhelyError).hint).toContain("env");
+  });
+
+  it("keeps the init advice for a keyring-based login failure", async () => {
+    mocks.loginToKau.mockRejectedValue(
+      new TarhelyError(EXIT_CODES.loginFailed, "A belépés nem sikerült", "futtasd az init-et")
+    );
+    const keyringStore = { ...store, source: () => "keyring" } as unknown as CredentialStore;
+    const error = await withSession({ ...options, store: keyringStore }, async () => "x").catch(
+      (e: unknown) => e
+    );
+    expect((error as TarhelyError).hint).toBe("futtasd az init-et");
+  });
+
   it("captures a capturable pre-secret failure", async () => {
     const failure = new TarhelyError(EXIT_CODES.portalChanged, "A KAÜ-gomb nem található");
     failure.capturable = true;

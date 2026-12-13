@@ -138,6 +138,14 @@ export async function downloadNewLetters(
   };
 }
 
+// A levélmappában a CLI saját fix nevű elemei: a portál adta fájlnév nem foglalhatja el őket
+// (kis-nagybetűtől függetlenül: a macOS és a Windows fájlrendszere nem különböztet).
+const RESERVED_NAMES: ReadonlySet<string> = new Set(["meta.json", "kibontva"]);
+
+export function letterFileName(name: string): string {
+  return RESERVED_NAMES.has(name.toLowerCase()) ? `irat-${name}` : name;
+}
+
 async function downloadOne(
   session: Session,
   mailbox: MailboxRef,
@@ -154,7 +162,8 @@ async function downloadOne(
   const absolute = join(options.outDir, dir);
   // A hivatalos iratokat tartalmazó mappa csak a tulajdonos számára érhető el.
   mkdirSync(absolute, { recursive: true, mode: 0o700 });
-  writeFileSync(join(absolute, file.name), file.bytes, { mode: 0o600 });
+  const fileName = letterFileName(file.name);
+  writeFileSync(join(absolute, fileName), file.bytes, { mode: 0o600 });
 
   const extracted =
     options.extract && isZip(file.bytes) ? extractZip(file.bytes, join(absolute, "kibontva")) : [];
@@ -170,7 +179,7 @@ async function downloadOne(
     referencedRegistrationNumber: detail.referencedRegistrationNumber,
     note: detail.note,
     dir,
-    file: file.name,
+    file: fileName,
     extracted: extracted.map((name) => join("kibontva", name)),
     downloadedAt: now().toISOString()
   };
