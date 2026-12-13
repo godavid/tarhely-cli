@@ -90,9 +90,8 @@ interface LayerRule {
 
 const COMMAND_LAYER = ["commands/*", "report", "errors", "store/credentials"];
 
-// Sorrend: az első illeszkedő szabály dönt. Az `index.ts` bármit importálhat.
+// Sorrend: az első illeszkedő szabály dönt.
 const LAYER_RULES: readonly LayerRule[] = [
-  { applies: (k) => k === "index", allow: ["*"] },
   { applies: (k) => k === "cli", allow: ["main", ...COMMAND_LAYER] },
   { applies: (k) => k === "main", allow: COMMAND_LAYER },
   {

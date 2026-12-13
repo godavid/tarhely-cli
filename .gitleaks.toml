@@ -1,6 +1,6 @@
-# Ügynök- és emberbarát titokőr: az alap szabálykészlet, plusz egy szabály a valódi
-# érkeztetési számokra. A tesztekben és a dokumentációban csak szintetikus azonosító
-# szerepelhet (lásd AGENTS.md, Invariánsok). A CI a teljes git-történetet vizsgálja.
+# Az alap szabálykészlet, plusz egy szabály a valódi érkeztetési számokra. A tesztekben és a
+# dokumentációban csak szintetikus azonosító szerepelhet (lásd AGENTS.md, Szabályok). A CI a
+# teljes git-történetet vizsgálja.
 title = "tarhely-cli"
 
 [extend]
@@ -9,16 +9,17 @@ useDefault = true
 [[rules]]
 id = "tarhely-erkeztetesi-szam"
 description = "Nem szintetikus érkeztetési szám (13-24 jegyű szám): valódi hatósági irat azonosítója lehet"
-regex = '''(?:^|[^0-9])([1-9][0-9]{12,23})(?:[^0-9]|$)'''
-secretGroup = 1
+regex = '''\b[0-9]{13,24}\b'''
 tags = ["tarhely", "pii"]
 
-[allowlist]
+# Csak erre a szabályra érvényes kivételek (az alap titokszabályokat nem érintik).
+[rules.allowlist]
 description = "Ismert, nem érkeztetési számok"
 paths = [
   '''^pnpm-lock\.yaml$''',
-  '''^test/totp\.test\.ts$''',
 ]
 regexes = [
-  '''^1704067200000$''', # test/api.test.ts: erkezesiDatum (2024-01-01 UTC, ezredmásodperc)
+  '''^1704067200000$''',            # test/api.test.ts: erkezesiDatum (2024-01-01 UTC, ms)
+  '''^12345678901234567890$''',     # test/totp.test.ts: az RFC 6238 teszt-seed ASCII alakja
+  '''^00000001(20[0-9]{2})[0-9]{12}$''', # a szintetikus érkeztetési számok: 00000001 + év + sorszám (AGENTS.md)
 ]

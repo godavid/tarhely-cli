@@ -42,11 +42,15 @@ illetve a klón mappájában `pnpm exec playwright install chromium`).
 4. A letöltött iratok hatósági dokumentumok. **Ne küldd el, ne töltsd fel sehová**, ne
    idézd a tartalmukat külső szolgáltatásnak a felhasználó kérése nélkül.
 5. `forget` (belépő törlése) csak a felhasználó kifejezett kérésére.
-6. **Csak azt töltsd le, amit a felhasználó kért.** A `download` hatósági iratot hoz le, és
+6. **A `download` előtt mindig kérj jóváhagyást.** A `download` hatósági iratot hoz le, és
    nem ismert, hogy a letöltés átvételnek számít-e, vagy letöltési igazolást indít-e (jogi
-   határidő indulhat). Előbb futtasd a `list --json` parancsot, mutasd meg a felhasználónak a
-   kimenetet, és csak az általa megnevezett levelekre (`--since`, `--max`) futtass `download`-ot.
-   Tömeges letöltést ne indíts a saját kezdeményezésedre.
+   határidő indulhat). Előbb futtasd a `list --json` parancsot, és mutasd meg a felhasználónak
+   a kimenetet. A `download` nem tud egyes leveleket kiválasztani: a `--mailbox`, a `--since`
+   és a `--max` csak szűkít, és az API sorrendjében hozza le az első új leveleket. Csak akkor
+   futtasd, ha a felhasználó jóváhagyta, hogy a szűrőbe eső összes új levél letöltődhet. Ha
+   a kért levélen kívül más is letöltődne, ne futtasd, és mondd el a felhasználónak. Tömeges
+   letöltést ne indíts a saját kezdeményezésedre, és a `skippedByLimit` miatti újrafuttatás
+   előtt is kérj jóváhagyást.
 
 ## Parancsok
 
@@ -78,7 +82,7 @@ npx tarhely-cli forget --json --yes                 # CSAK a felhasználó kér�
 
 | Kód | Jelentés | Mit tegyél |
 | --- | --- | --- |
-| 0 | siker | dolgozd fel a JSON-t; ha `skippedByLimit` > 0, a `--max` korlát (alap: 200) miatt maradt letöltetlen levél: futtasd újra |
+| 0 | siker | dolgozd fel a JSON-t; ha `skippedByLimit` > 0, a `--max` korlát (alap: 200) miatt maradt letöltetlen levél: az újrafuttatáshoz kérj jóváhagyást (6. aranyszabály) |
 | 1 | egyéb hiba | olvasd el `error` és `hint` mezőt, mondd el a felhasználónak |
 | 2 | nincs (vagy hiányos) belépő | olvasd el a hibát (`hint`; a `doctor`-nál a `belepo` ellenőrzés `detail`-jét). Kulcstartó-hibánál vagy hiányos `TARHELY_*` env-nél lásd Hibaelhárítás; egyébként kérd meg a felhasználót: futtassa `npx tarhely-cli init` a saját terminálában, majd folytasd |
 | 3 | belépés sikertelen | rossz felhasználónév/jelszó/seed: a felhasználó `init`-tel rögzítse újra; NE találgass |
@@ -108,7 +112,7 @@ A `<mappa>` a letöltési mappa: mindig ugyanazt add meg (lásd `--out` fent).
 
 | A felhasználó mondja | Te futtatod |
 | --- | --- |
-| „Töltsd le a tárhelyem leveleit” | `doctor --json` → `download --json --out <mappa>` |
+| „Töltsd le a tárhelyem leveleit” | `doctor --json` → `list --json --out <mappa>`, mutasd meg, jóváhagyás után `download --json --out <mappa>` |
 | „Jött-e új hatósági levelem?” | `list --json --out <mappa>` és szűrd `isNew: true`-ra |
 | „Csak a céges postafiókot” | `mailboxes --json` → `download --json --out <mappa> --mailbox <sorszám>` |
 | „Az augusztusiakat” | `download --json --out <mappa> --since 2026-08-01`. Felső határ nincs: az augusztus 1. óta érkezett összes új levelet letölti. Ha a későbbiek nem kellenek, előbb `list --json --out <mappa>`, és a `receivedOn` alapján kérdezz |

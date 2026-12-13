@@ -42,9 +42,9 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
 - **Élő portál csak a tulajdonos kérésére.** A `mailboxes`, `list`, `download` és `init`
   valódi Ügyfélkapu+-belépést indít a gépen tárolt belépővel (kulcstartó vagy env), vagyis a
   gép tulajdonosának saját hatósági fiókjával. A `download` hatósági iratokat tölt le; a
-  letöltés jogi hatása (átvétel, igazolás) nem ismert, ezért a `download` csak azt töltheti
-  le, amit a felhasználó kért, és előtte a `list --json` kimenetét meg kell mutatni neki
-  (`SKILL.md`, 6. aranyszabály). Tömeges, felhasználói kérés nélküli `download` tilos. Fejlesztés és hibakeresés közben ezeket ne
+  letöltés jogi hatása (átvétel, igazolás) nem ismert, ezért a `download` előtt a `list --json`
+  kimenetét meg kell mutatni a felhasználónak, és jóváhagyása kell (`SKILL.md`, 6. aranyszabály;
+  a `download` nem tud egyes leveleket kiválasztani). Kérés nélküli `download` tilos. Fejlesztés és hibakeresés közben ezeket ne
   futtasd magadtól: az alap a szintetikus teszt (`test/`). Élő próba csak kifejezett kérésre,
   `--max`-szal és repón kívüli `--out` mappával. A `forget` törli a tárolt belépőt: az is csak
   kérésre. A `doctor` és a `--help` belépés nélkül fut, ezek szabadok.
@@ -175,29 +175,45 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
   `src/browser.ts`, `src/commands/doctor.ts`): az agentek szó szerint továbbadják. Titok nem
   kerülhet bele, és nem buzdíthat képernyőkép, `.aria.yaml` vagy levéltartalom nyilvános
   feltöltésére. A `SKILL.md` Kilépési kódok táblája ugyanabban a PR-ben.
-- **npm-kiadás** (`npm publish`, csak a tulajdonos kérésére): ugyanabban a PR-ben töröld az
-  „Állapot” bekezdést és a rá utaló „közzétételig” megjegyzéseket ebből a fájlból, a
+- **npm-kiadás** (`npm publish`, csak a tulajdonos kérésére): az első kiadás előtti kiadási
+  PR-ben töröld az „Állapot” bekezdést és a rá utaló „közzétételig” megjegyzéseket ebből a fájlból, a
   `README.md`-ből (a magyar és az angol részből) és a `SKILL.md`-ből, a `SKILL.md`
   `description` mezőjének „not published yet” mondatát is.
 
 ## Kiadás
 
-A kiadást a tulajdonos indítja (2026-12-12, #24, #8). Nincs tárolt npm-token: a
-`.github/workflows/release.yml` npm trusted publishinget (OIDC) és provenance-t használ.
+A kiadást a tulajdonos indítja (2026-12-12, #24, #8). A közzététel a
+`.github/workflows/release.yml`-ből megy: a `build` job (nincs OIDC-jog) lintel, tesztel, épít,
+ellenőrzi a csomag tartalmát és `npm pack`-kal tarballt készít; a `publish` job (`npm` GitHub
+environment, `id-token: write`) pontosan azt a tarballt publikálja `--provenance`-szel. A
+workflow csak olyan tagről fut, amelynek a commitja a `main`-ben van, és amelynek a neve
+(`v<verzió>`) egyezik a `package.json` verziójával. Tárolt token nincs, kivéve az első
+kiadást (lásd lent).
 
-1. Egyszeri beállítás az npm-en (a tulajdonos, npm-fiókkal): `npm trust github tarhely-cli
-   --repo godavid/tarhely-cli --file release.yml` (npm >= 11.10; az első kiadás előtt az
-   npm „pending trusted publisher” beállítása kell ugyanezekkel az adatokkal).
-2. A `package.json` `version` mezője egyezzen a tag nevével (`v<verzió>`); a workflow ezt
-   ellenőrzi.
-3. Helyi próba (nem publikál): `pnpm build && node scripts/check-pack.mjs`; a `dist`,
-   `skills`, `README.md`, `LICENSE` és a `package.json` kerülhet a csomagba.
-4. Tag és GitHub Release: `gh release create v<verzió> --generate-notes`. A Release
-   közzététele indítja a `release.yml`-t (`workflow_dispatch`-csal ugyanarra a tagre is
-   futtatható): lint, típusellenőrzés, teszt, build, csomagellenőrzés, `npm publish
-   --provenance --access public`.
-5. A közzététel UTÁN, külön PR-ben: az „Állapot” bekezdések és a rájuk utaló „közzétételig”
-   megjegyzések törlése (lásd „Ha ehhez nyúlsz”, npm-kiadás).
+Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm-en):
+
+1. GitHub environment `npm`: csak `v*` tagről indulhat, kötelező jóváhagyó a tulajdonos.
+   (Az environmentet az első kiadás előtt az ügynök létrehozta; a Settings → Environments
+   alatt ellenőrizhető.)
+2. Első kiadás: az `npm trust` csak már létező csomagra működik, ezért a `v0.1.0`-t egy
+   egyszeri, csak erre a csomagra érvényes granular npm-token (írási jog, 2FA-megkerülés)
+   publikálja: tedd az `npm` environment `NPM_TOKEN` secretjébe, és a kiadás után töröld a
+   secretet és a tokent az npm-en.
+3. Közvetlenül az első kiadás után: `npm trust github tarhely-cli --repo godavid/tarhely-cli
+   --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon 2FA). A későbbi
+   kiadások tokent nem használnak.
+
+Egy kiadás menete:
+
+1. Kiadási PR: a `package.json` `version` mezője; az első kiadásnál az „Állapot” bekezdések és
+   a rájuk utaló „közzétételig” megjegyzések törlése is (lásd „Ha ehhez nyúlsz”, npm-kiadás), hogy
+   a csomagba már a kiadott állapot kerüljön.
+2. Helyi próba (nem publikál): `rm -rf dist && pnpm build && node scripts/check-pack.mjs`; csak
+   a `dist`, `skills`, `README.md`, `LICENSE` és a `package.json` kerülhet a csomagba.
+3. Tag és GitHub Release a `main` kiadási commitjára: `gh release create v<verzió>
+   --generate-notes --target main`. A Release közzététele indítja a `release.yml`-t
+   (`workflow_dispatch`-csal ugyanarra a tagre is futtatható); a `publish` job a tulajdonos
+   jóváhagyására vár.
 
 ## Szótár
 
