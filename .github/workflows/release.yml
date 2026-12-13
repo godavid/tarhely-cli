@@ -92,11 +92,13 @@ jobs:
           set -eu
           set -- pack/*.tgz
           [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::pontosan egy tarball kell"; exit 1; }
-          meta="$(tar -xOzf "$1" package/package.json)"
-          name="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).name)' "${meta}")"
-          version="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).version)' "${meta}")"
-          if [ "${name}" != "tarhely-cli" ] || [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::a tarball (${name}@${version}) nem tarhely-cli@${GITHUB_REF_NAME#v}"
+          # Az npm saját manifest-feloldásával (ugyanaz, mint a publish): a --dry-run nem
+          # publikál és nem kér tokent.
+          id="$(npm publish --dry-run --json --ignore-scripts "./$1" 2>/dev/null |
+            node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const k = Object.keys(o); process.stdout.write(k.length === 1 ? String(o[k[0]].id) : "")')"
+          want="tarhely-cli@${GITHUB_REF_NAME#v}"
+          if [ "${id}" != "${want}" ]; then
+            echo "::error::a tarball (${id:-ismeretlen}) nem ${want}"
             exit 1
           fi
       - name: npm >= 11.5.1 (a trusted publishing feltétele)

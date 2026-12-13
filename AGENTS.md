@@ -194,8 +194,7 @@ kiadást (lásd lent).
 Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm-en):
 
 1. GitHub environment `npm`: csak `v*` tagről indulhat, kötelező jóváhagyó a tulajdonos.
-   (Az environmentet az első kiadás előtt az ügynök létrehozta; a Settings → Environments
-   alatt ellenőrizhető.)
+   (Ellenőrzés: Settings → Environments.)
 2. Első kiadás: az `npm trust` csak már létező csomagra működik, ezért a `v0.1.0`-t egy
    egyszeri granular npm-token publikálja (írási jog az „All packages” körre, mert a még nem
    létező csomag nem választható ki; lejárat legfeljebb 7 nap; 2FA-megkerülés): tedd az `npm`
@@ -204,7 +203,7 @@ Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm
    publikálással kell bizonyulnia, különben lejár): `npm trust github tarhely-cli --repo
    godavid/tarhely-cli --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon
    2FA). Ettől kezdve a kiadások tokent nem használnak. A `package.json` `publishConfig.provenance` miatt a helyi
-   `npm publish` provenance-hibával bukik: csak a workflow publikálhat.
+   `npm publish` provenance-hibával bukik: a workflow a szándékolt út.
 
 Egy kiadás menete:
 
