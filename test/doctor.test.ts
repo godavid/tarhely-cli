@@ -201,3 +201,32 @@ describe("runDoctor", () => {
     expect(parsed.checks.find((check) => check.name === "belepo")?.ok).toBe(false);
   });
 });
+
+describe("runDoctor with an invalid TOTP seed", () => {
+  it("flags the credentials and exits with the login failure code", async () => {
+    const out = createMemoryStream();
+    const err = createMemoryStream();
+    const reporter = createReporter({
+      json: true,
+      debugDir: null,
+      stdout: out.stream,
+      stderr: err.stream
+    });
+    const code = await runDoctor({
+      store: createFakeStore({
+        username: "pelda_user",
+        password: "pelda_pw",
+        totpSeed: "0189-nem-base32"
+      }),
+      reporter,
+      fetchImpl: async () => new Response(null, { status: 200 }),
+      nodeVersion: "22.20.0"
+    });
+    expect(code).toBe(EXIT_CODES.loginFailed);
+    const result = JSON.parse(out.output) as { checks: DoctorCheck[] };
+    const check = result.checks.find((item) => item.name === "belepo");
+    expect(check?.ok).toBe(false);
+    expect(check?.detail).toContain("TOTP-seed nem érvényes");
+    expect(check?.detail).not.toContain("0189");
+  });
+});

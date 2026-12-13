@@ -3,6 +3,7 @@ import { EXIT_CODES } from "../src/errors.js";
 import {
   type Credentials,
   createCredentialStore,
+  createSystemKeyring,
   ENV_KEYS,
   type KeyringAdapter
 } from "../src/store/credentials.js";
@@ -168,5 +169,56 @@ describe("save and clear", () => {
   it("returns false when clearing an empty keyring", () => {
     const store = createCredentialStore({}, createMemoryKeyring(null));
     expect(store.clear()).toBe(false);
+  });
+});
+
+describe("system keyring wrapper", () => {
+  function keyringWith(entry: {
+    getPassword(): string | null;
+    setPassword(value: string): void;
+    deletePassword(): boolean;
+  }) {
+    class Entry {
+      getPassword = () => entry.getPassword();
+      setPassword = (value: string) => entry.setPassword(value);
+      deletePassword = () => entry.deletePassword();
+    }
+    return createSystemKeyring(() => ({ Entry }) as never);
+  }
+  const locked = () => {
+    throw new Error("User interaction is not allowed");
+  };
+
+  it("reports a missing entry as null and false, not as an error", () => {
+    const keyring = keyringWith({
+      getPassword: () => null,
+      setPassword() {},
+      deletePassword: () => false
+    });
+    expect(keyring.get()).toBeNull();
+    expect(keyring.delete()).toBe(false);
+  });
+
+  it("throws a keyring error from delete instead of reporting no credentials", () => {
+    const keyring = keyringWith({
+      getPassword: () => null,
+      setPassword() {},
+      deletePassword: locked
+    });
+    expect(() => keyring.delete()).toThrow(/kulcstartó nem engedte.*törlés/);
+    expect(() => createCredentialStore({}, keyring).clear()).toThrow(
+      expect.objectContaining({ code: EXIT_CODES.unknown })
+    );
+  });
+
+  it("throws a keyring error from get instead of reporting no credentials", () => {
+    const keyring = keyringWith({
+      getPassword: locked,
+      setPassword() {},
+      deletePassword: () => false
+    });
+    expect(() => createCredentialStore({}, keyring).load()).toThrow(
+      /kulcstartó nem engedte.*olvasás/
+    );
   });
 });

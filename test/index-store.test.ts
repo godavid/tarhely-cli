@@ -65,6 +65,39 @@ describe("readIndex", () => {
   });
 });
 
+describe("readIndex with a damaged index", () => {
+  function tempIndex(content: string): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-idx-"));
+    fs.writeFileSync(path.join(dir, INDEX_FILE), content, "utf8");
+    return dir;
+  }
+
+  it("skips a truncated last line", () => {
+    const dir = tempIndex(`${JSON.stringify(sampleEntry1)}\n{"eid":"00000001202601010`);
+    expect(readIndex(dir)).toEqual([sampleEntry1]);
+  });
+
+  it("throws with the file path and line number for a broken middle line", () => {
+    const dir = tempIndex(
+      `${JSON.stringify(sampleEntry1)}\n{"eid":\n${JSON.stringify(sampleEntry2)}\n`
+    );
+    expect(() => readIndex(dir)).toThrow(new RegExp(`${INDEX_FILE}, 2\\. sor`));
+  });
+
+  it("drops the truncated line before appending so no entry is lost", () => {
+    const dir = tempIndex(`${JSON.stringify(sampleEntry1)}\n{"eid":"000000012026`);
+    appendIndex(dir, sampleEntry2);
+    expect(readIndex(dir)).toEqual([sampleEntry1, sampleEntry2]);
+    expect(fs.readFileSync(path.join(dir, INDEX_FILE), "utf8").split("\n")).toHaveLength(3);
+  });
+
+  it("adds the missing newline after a complete last line", () => {
+    const dir = tempIndex(JSON.stringify(sampleEntry1));
+    appendIndex(dir, sampleEntry2);
+    expect(readIndex(dir)).toEqual([sampleEntry1, sampleEntry2]);
+  });
+});
+
 describe("appendIndex", () => {
   it("creates target directory and writes the first entry", () => {
     const tmpDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-idx-")), "submappa");

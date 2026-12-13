@@ -305,13 +305,16 @@ async function apiCall(
   return (await apiRequest(page, sniffed, mailbox, path, { method, payload })).body;
 }
 
+const MAX_LIST_PAGES = 50;
+
 export async function apiList(
   page: PageLike,
   sniffed: SniffedState,
   mailbox: MailboxRef
 ): Promise<LetterRow[]> {
   const out: Record<string, unknown>[] = [];
-  for (let pageNumber = 0; pageNumber < 50; pageNumber += 1) {
+  let complete = false;
+  for (let pageNumber = 0; pageNumber < MAX_LIST_PAGES; pageNumber += 1) {
     const body = (await apiCall(page, sniffed, mailbox, "/uzenetek/BEERKEZETT/kereses", "POST", {
       pageNumber,
       countPerPage: "100",
@@ -321,8 +324,15 @@ export async function apiList(
     out.push(...items);
     const total = body.uzenetekSzama;
     if (items.length === 0 || (total !== null && total !== undefined && out.length >= total)) {
+      complete = true;
       break;
     }
+  }
+  if (!complete) {
+    // Csendes csonkítás helyett hiba: a levágott levelek soha nem jelennének meg.
+    throw portalChangedError(
+      `a postafiók listája hosszabb, mint ${MAX_LIST_PAGES * 100} üzenet: a további lapokat az eszköz nem olvassa`
+    );
   }
   return out.map(apiRow);
 }

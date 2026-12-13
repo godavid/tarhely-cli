@@ -457,6 +457,32 @@ describe("downloadNewLetters", () => {
     expect(fs.readFileSync(path.join(noExtractDir, "csomag.zip"))).toEqual(zipBytes);
   });
 
+  it.each(["meta.json", "Meta.JSON", "kibontva"])(
+    "keeps a portal file named %s from colliding with the CLI's own entries",
+    async (portalName) => {
+      const outDir = tempOutDir();
+      const bytes = Buffer.from(zipSync({ "irat.pdf": Buffer.from("irat-tartalom") }));
+      const harness = createHarness(
+        [rawRow({ eid: EID_0101, receivedAtMs: Date.UTC(2026, 0, 1, 10) })],
+        { [EID_0101]: { fajlNev: portalName } },
+        { [EID_0101]: bytes }
+      );
+
+      const result = await runDownload(harness, outDir, { extract: true });
+      const dir = letterDir(outDir, EID_0101, "2026-01-01");
+      const entry = result.letters[0];
+      expect(result.failed).toBe(0);
+      expect(entry?.file).toBe(`irat-${portalName}`);
+      expect(fs.readFileSync(path.join(dir, `irat-${portalName}`))).toEqual(bytes);
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")) as {
+        file: string;
+      };
+      expect(meta.file).toBe(`irat-${portalName}`);
+      expect(fs.readFileSync(path.join(dir, "kibontva", "irat.pdf"), "utf8")).toBe("irat-tartalom");
+      expect(readIndex(outDir)[0]?.file).toBe(`irat-${portalName}`);
+    }
+  );
+
   it("never extracts a non-zip attachment even when extract is enabled", async () => {
     const outDir = tempOutDir();
     const harness = createHarness(
