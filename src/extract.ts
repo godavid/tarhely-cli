@@ -75,8 +75,9 @@ export function extractZip(bytes: Buffer, targetDir: string): string[] {
   if (targets.size !== normalizedPaths.length || targets.has(".") || nestedConflict) {
     throw new Error("Ütköző útvonalak a zipben, a kibontás leáll.");
   }
-  // Egy pontosan `__proto__` nevű bejegyzés nem saját kulcsként kerül az `unzipSync`
-  // eredményébe, így némán kimaradna: a szűrőn átment nevek száma nem térhet el.
+  // Az fflate 0.8.4 az eredményt `Object.create(null)`-lal építi, így a `__proto__`
+  // nevű bejegyzés is saját kulcs. Védőőr marad: a szűrőn átment nevek száma nem
+  // térhet el a kibontottakétól, különben egy bejegyzés némán kimaradna.
   if (Object.keys(entries).length !== normalizedPaths.length) {
     throw new Error("A zip egy bejegyzése nem bontható ki (gyanús név), a kibontás leáll.");
   }
