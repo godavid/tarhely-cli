@@ -1,9 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXIT_CODES, portalChangedError, TarhelyError } from "../src/errors.js";
 import { createReporter, type Reporter } from "../src/report.js";
 
@@ -160,6 +169,7 @@ describe("createReporter - Human mode", () => {
 describe("createReporter - debug capture", () => {
   const dirs: string[] = [];
   afterEach(() => {
+    vi.restoreAllMocks();
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
@@ -184,24 +194,104 @@ describe("createReporter - debug capture", () => {
     expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: false });
   });
 
-  it("writes debug captures with 0o600 in a 0o700 directory", async () => {
-    const debugDir = join(tempDir(), "debug");
-    const reporter = createReporter({ json: true, debugDir });
+  it.skipIf(process.platform === "win32")(
+    "writes debug captures with 0o600 in a 0o700 directory",
+    async () => {
+      const debugDir = join(tempDir(), "debug");
+      const reporter = createReporter({ json: true, debugDir });
+      await reporter.capture(fakePage, "error");
+      expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: true });
+      expect(statSync(debugDir).mode & 0o777).toBe(0o700);
+      expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
+      expect(statSync(join(debugDir, "error.aria.yaml")).mode & 0o777).toBe(0o600);
+    }
+  );
+
+  it.each([true, false])("warns and skips a shared debug dir (json=%s)", async (json) => {
+    const debugDir = tempDir();
+    chmodSync(debugDir, 0o755);
+    const mode = statSync(debugDir).mode;
+    const stdout = createMemoryStream();
+    const stderr = createMemoryStream();
+    const reporter = createReporter({
+      json,
+      debugDir,
+      stdout: stdout.stream,
+      stderr: stderr.stream
+    });
+    const screenshot = vi.spyOn(fakePage, "screenshot");
     await reporter.capture(fakePage, "error");
-    expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: true });
-    expect(statSync(debugDir).mode & 0o777).toBe(0o700);
-    expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
-    expect(statSync(join(debugDir, "error.aria.yaml")).mode & 0o777).toBe(0o600);
+    expect(screenshot).not.toHaveBeenCalled();
+    expect(readdirSync(debugDir)).toEqual([]);
+    expect(statSync(debugDir).mode).toBe(mode);
+    const failure = portalChangedError("próba");
+    expect(reporter.fail(failure)).toBe(EXIT_CODES.portalChanged);
+    if (json) {
+      expect(stderr.output).toBe("");
+      expect(JSON.parse(stdout.output)).toMatchObject({
+        error: failure.message,
+        steps: [{ step: "debug:error", ok: false, detail: expect.stringContaining("--debug-dir") }]
+      });
+    } else {
+      expect(stderr.output).toContain("--debug-dir");
+      expect(stderr.output).toContain(failure.message);
+    }
   });
 
-  it("tightens the mode of a capture file that already exists", async () => {
-    const debugDir = join(tempDir(), "debug");
+  it.runIf(process.platform === "darwin")(
+    "rejects an ACL grant even when a 0700 directory has extended attributes",
+    async () => {
+      const debugDir = tempDir();
+      execFileSync("/usr/bin/xattr", ["-w", "org.test.synthetic", "x", debugDir]);
+      execFileSync("/bin/chmod", ["+a", "everyone allow list,search", debugDir]);
+      expect(statSync(debugDir).mode & 0o777).toBe(0o700);
+      const reporter = createReporter({ json: true, debugDir });
+      const screenshot = vi.spyOn(fakePage, "screenshot");
+      await reporter.capture(fakePage, "error");
+      expect(screenshot).not.toHaveBeenCalled();
+      expect(readdirSync(debugDir)).toEqual([]);
+      expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: false });
+    }
+  );
+
+  it.runIf(process.platform === "darwin")("replaces a capture without its old ACL", async () => {
+    const debugDir = tempDir();
+    const file = join(debugDir, "error.png");
+    writeFileSync(file, "old", { mode: 0o600 });
+    execFileSync("/bin/chmod", ["+a", "everyone allow read", file]);
     const reporter = createReporter({ json: true, debugDir });
     await reporter.capture(fakePage, "error");
-    writeFileSync(join(debugDir, "error.png"), "old", { mode: 0o644 });
-    await reporter.capture(fakePage, "error");
-    expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8")).toBe("png-bytes");
+    expect(execFileSync("/bin/ls", ["-den", file], { encoding: "utf8" })).not.toContain(" allow ");
   });
+
+  it.skipIf(process.platform === "win32")(
+    "never writes through an existing capture symlink",
+    async () => {
+      const debugDir = tempDir();
+      const target = join(tempDir(), "target");
+      writeFileSync(target, "old");
+      symlinkSync(target, join(debugDir, "error.png"));
+      const reporter = createReporter({ json: true, debugDir });
+      await reporter.capture(fakePage, "error");
+      expect(readFileSync(target, "utf8")).toBe("old");
+    }
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "keeps a private debug dir and tightens an existing capture file",
+    async () => {
+      const debugDir = tempDir();
+      chmodSync(debugDir, 0o700);
+      const reporter = createReporter({ json: true, debugDir });
+      writeFileSync(join(debugDir, "error.png"), "old", { mode: 0o644 });
+      await reporter.capture(fakePage, "error");
+      expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: true });
+      expect(statSync(debugDir).mode & 0o777).toBe(0o700);
+      expect(statSync(join(debugDir, "error.png")).mode & 0o777).toBe(0o600);
+      expect(statSync(join(debugDir, "error.aria.yaml")).mode & 0o777).toBe(0o600);
+    }
+  );
 
   it("does not suggest uploading a screenshot to a public issue", () => {
     const hint = portalChangedHint();

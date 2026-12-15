@@ -83,8 +83,13 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   lépése) és a sikeres belépés utáni hiba. A titkok begépelése és a sikeres belépés között
   soha. A belépés utáni kép és `.aria.yaml` a postafiók leveleit mutathatja: a capture előtt
   az `assertOutDirNotCommittable` őrzi a `--debug-dir` mappát (git-munkafán belüli, nem
-  ignorált mappába nem ír), a mappa `0700`, a fájlok `0600` joggal jönnek létre
-  (`test/report.test.ts`). Nyilvános issue-ba csak kitakarva kerülhet. A
+  ignorált mappába nem ír), az új mappa `0700`, a fájlok `0600` joggal jönnek létre.
+  A mentés csak a futtató saját mappájába mehet, ha a csoportnak és másoknak nincs
+  jogosultságuk. macOS-en az ACL sem tartalmazhat engedélyező bejegyzést. Ha ez nem
+  igazolható, a CLI figyelmeztet és kihagyja a mentést. A mappa jogosultságait
+  nem módosítja. A korábbi fájlokat újakkal helyettesíti, így nem örökli a régi ACL-t
+  és nem ír szimbolikus linken át (`test/report.test.ts`). Nyilvános issue-ba csak
+  kitakarva kerülhet. A
   `test/boundaries.test.ts` azt őrzi, hogy a `screenshot` és az `ariaSnapshot` csak a
   `report.ts`-ben, a `capture`-hívás csak a `session.ts`-ben él.
 - **Belépő**: csak a rendszer-kulcstartóban (service `tarhely-cli`, account `default`) vagy
