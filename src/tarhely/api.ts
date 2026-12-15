@@ -314,17 +314,27 @@ export async function apiList(
 ): Promise<LetterRow[]> {
   const out: Record<string, unknown>[] = [];
   let complete = false;
-  for (let pageNumber = 0; pageNumber < MAX_LIST_PAGES; pageNumber += 1) {
+  for (let pageNumber = 0; pageNumber <= MAX_LIST_PAGES; pageNumber += 1) {
     const body = (await apiCall(page, sniffed, mailbox, "/uzenetek/BEERKEZETT/kereses", "POST", {
       pageNumber,
       countPerPage: "100",
       filter: LIST_FILTER
     })) as { uzenetek?: Record<string, unknown>[]; uzenetekSzama?: number | null };
     const items = body.uzenetek ?? [];
-    out.push(...items);
     const total = body.uzenetekSzama;
-    if (items.length === 0 || (total !== null && total !== undefined && out.length >= total)) {
+    const hasTotal = total !== null && total !== undefined;
+    if (pageNumber === MAX_LIST_PAGES) {
+      // Összesítés nélkül az 51. lapon csak azt ellenőrizzük, hogy üres-e.
+      complete =
+        Array.isArray(body.uzenetek) && items.length === 0 && (!hasTotal || out.length >= total);
+      break;
+    }
+    out.push(...items);
+    if (items.length === 0 || (hasTotal && out.length >= total)) {
       complete = true;
+      break;
+    }
+    if (pageNumber + 1 === MAX_LIST_PAGES && hasTotal) {
       break;
     }
   }

@@ -234,6 +234,26 @@ describe("apiList", () => {
 });
 
 describe("apiList truncation", () => {
+  it.each([0, 1])("checks page 51 for %i extra rows when the total is missing", async (extra) => {
+    let calls = 0;
+    const fakePage: PageLike = {
+      evaluate: async (_fn, request) => {
+        const { pageNumber } = request.payload as { pageNumber: number };
+        expect(pageNumber).toBe(calls);
+        calls += 1;
+        const uzenetek = Array.from({ length: pageNumber < 50 ? 100 : extra }, () => ({}));
+        return { status: 200, body: { uzenetek } };
+      }
+    };
+    const rows = apiList(fakePage, testSniffed, testMailbox);
+    if (extra === 0) {
+      await expect(rows).resolves.toHaveLength(5000);
+    } else {
+      await expect(rows).rejects.toMatchObject({ code: EXIT_CODES.portalChanged });
+    }
+    expect(calls).toBe(51);
+  });
+
   it("fails with a portal error instead of silently truncating after 50 pages", async () => {
     let calls = 0;
     const fakePage: PageLike = {
