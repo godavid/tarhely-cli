@@ -234,6 +234,30 @@ describe("apiList", () => {
 });
 
 describe("apiList truncation", () => {
+  function withPages(...pages: unknown[]): PageLike {
+    return { evaluate: async () => ({ status: 200, body: pages.shift() }) };
+  }
+
+  it.each([120, undefined])(
+    "rejects an empty page before the reported total (next total: %s)",
+    async (nextTotal) => {
+      const fakePage = withPages(
+        { uzenetek: Array.from({ length: 100 }, () => ({})), uzenetekSzama: 120 },
+        { uzenetek: [], uzenetekSzama: nextTotal }
+      );
+      await expect(apiList(fakePage, testSniffed, testMailbox)).rejects.toMatchObject({
+        code: EXIT_CODES.portalChanged,
+        message: expect.stringContaining("üres lapot")
+      });
+    }
+  );
+
+  it("keeps reading when a nonempty page omits the earlier total", async () => {
+    const row = { uzenetek: [{}] };
+    const fakePage = withPages({ ...row, uzenetekSzama: 2 }, row, row, { uzenetek: [] });
+    await expect(apiList(fakePage, testSniffed, testMailbox)).resolves.toHaveLength(3);
+  });
+
   it.each([0, 1])("checks page 51 for %i extra rows when the total is missing", async (extra) => {
     let calls = 0;
     const fakePage: PageLike = {

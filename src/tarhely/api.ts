@@ -313,6 +313,7 @@ export async function apiList(
   mailbox: MailboxRef
 ): Promise<LetterRow[]> {
   const out: Record<string, unknown>[] = [];
+  let lastTotal = 0;
   let complete = false;
   for (let pageNumber = 0; pageNumber <= MAX_LIST_PAGES; pageNumber += 1) {
     const body = (await apiCall(page, sniffed, mailbox, "/uzenetek/BEERKEZETT/kereses", "POST", {
@@ -323,6 +324,12 @@ export async function apiList(
     const items = body.uzenetek ?? [];
     const total = body.uzenetekSzama;
     const hasTotal = total !== null && total !== undefined;
+    lastTotal = total ?? lastTotal;
+    if (items.length === 0 && out.length < lastTotal) {
+      throw portalChangedError(
+        "a portál üres lapot küldött, pedig az összesítés szerint még hiányzik levél"
+      );
+    }
     if (pageNumber === MAX_LIST_PAGES) {
       // Összesítés nélkül az 51. lapon csak azt ellenőrizzük, hogy üres-e.
       complete =
