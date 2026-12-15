@@ -165,11 +165,26 @@ describe("extractZip", () => {
   it("rejects a zip whose declared uncompressed size exceeds 200 MB and writes no files", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
     try {
-      const zip = Buffer.from(zipSync({ "irat.pdf": Buffer.from("tartalom") }));
+      // Tárolt (level 0) bejegyzés: az fflate 0.8.4 a tömörített bejegyzések
+      // hihetetlen arányát (`originalSize` > 1032 x tömörített méret) már a
+      // szűrő előtt elutasítja, a tárolt bejegyzésen viszont a mi korlátunk dönt.
+      const zip = Buffer.from(zipSync({ "irat.pdf": Buffer.from("tartalom") }, { level: 0 }));
       const oversized = declareUncompressedSize(zip, 201 * 1024 * 1024);
       expect(() => extractZip(oversized, tmpDir)).toThrow(
         "A zip kibontott mérete meghaladja a 200 MB-os korlátot."
       );
+      expect(fs.readdirSync(tmpDir)).toEqual([]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a deflated entry that declares an impossible compression ratio and writes no files", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
+    try {
+      const zip = Buffer.from(zipSync({ "irat.pdf": Buffer.from("tartalom") }));
+      const oversized = declareUncompressedSize(zip, 201 * 1024 * 1024);
+      expect(() => extractZip(oversized, tmpDir)).toThrow();
       expect(fs.readdirSync(tmpDir)).toEqual([]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -200,7 +215,7 @@ describe("extractZip", () => {
 });
 
 describe("extractZip with a __proto__ entry", () => {
-  it("stops instead of silently dropping an entry named __proto__", () => {
+  it("extracts an entry named __proto__ instead of silently dropping it", () => {
     const zip = Buffer.from(
       zipSync({ __prota__: Buffer.from("rejtett"), "ok.txt": Buffer.from("rendben") })
     );
@@ -210,7 +225,11 @@ describe("extractZip with a __proto__ entry", () => {
       "latin1"
     );
     const target = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-extract-"));
-    expect(() => extractZip(patched, target)).toThrow(/nem bontható ki/);
-    expect(fs.readdirSync(target)).toEqual([]);
+    try {
+      expect(extractZip(patched, target).sort()).toEqual(["__proto__", "ok.txt"]);
+      expect(fs.readFileSync(path.join(target, "__proto__"), "utf8")).toBe("rejtett");
+    } finally {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
   });
 });
