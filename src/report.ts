@@ -4,7 +4,7 @@
 // Agent (`--json`): a stdout-ra EGYETLEN JSON-objektum a végén, a lépések
 // benne; a stderr csendes. Így a stdout mindig gépileg feldolgozható.
 
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Page } from "playwright";
@@ -102,7 +102,18 @@ export function createReporter(options: ReporterOptions): Reporter {
         // A kép és az aria-snapshot a belépés utáni lap leveleit mutathatja: csak git-őrrel
         // védett mappába, csak a tulajdonosnak olvashatóan íródik (AGENTS.md, Diagnosztika).
         assertOutDirNotCommittable(options.debugDir, "debug");
+        if (!process.geteuid) {
+          throw new Error(
+            "A diagnosztika mentése kimaradt. Ezen a rendszeren nem ellenőrizhető a --debug-dir mappa jogosultsága."
+          );
+        }
         mkdirSync(options.debugDir, { recursive: true, mode: 0o700 });
+        const dir = statSync(options.debugDir);
+        if (dir.uid !== process.geteuid() || (dir.mode & 0o077) !== 0) {
+          throw new Error(
+            "A diagnosztika mentése kimaradt. A --debug-dir kapcsolóval adj meg egy saját, csak számodra hozzáférhető mappát (0700)."
+          );
+        }
         const png = await page.screenshot({ fullPage: true });
         writePrivate(join(options.debugDir, `${name}.png`), png);
         const aria = await page.locator("body").ariaSnapshot();
