@@ -48,9 +48,9 @@ function parseLine(line: string): IndexEntry | null {
 }
 
 /**
- * Az index bejegyzései. Az utolsó nem üres sor csonka lehet (megszakadt írás): az kimarad,
- * a levél a következő futáson újra jelölt lesz. Bármely más hibás sor hiba, a fájl útjával
- * és a sor számával.
+ * Az index bejegyzései. Csak a sorvége nélkül maradt csonka utolsó sort hagyjuk ki
+ * (megszakadt írás). A levél a következő futáson újra jelölt lesz. Minden más hibás
+ * sornál jelezzük a fájl útját és a sor számát.
  */
 export function readIndex(outDir: string): IndexEntry[] {
   const path = join(outDir, INDEX_FILE);
@@ -58,10 +58,6 @@ export function readIndex(outDir: string): IndexEntry[] {
     return [];
   }
   const lines = readFileSync(path, "utf8").split("\n");
-  let last = lines.length - 1;
-  while (last >= 0 && lines[last]?.trim() === "") {
-    last -= 1;
-  }
   const entries: IndexEntry[] = [];
   lines.forEach((line, position) => {
     if (line.trim() === "") {
@@ -70,7 +66,7 @@ export function readIndex(outDir: string): IndexEntry[] {
     const entry = parseLine(line);
     if (entry !== null) {
       entries.push(entry);
-    } else if (position !== last) {
+    } else if (position !== lines.length - 1) {
       throw new TarhelyError(
         EXIT_CODES.unknown,
         `Hibás sor az index fájlban: ${path}, ${position + 1}. sor.`,
