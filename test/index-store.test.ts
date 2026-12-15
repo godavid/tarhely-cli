@@ -77,6 +77,11 @@ describe("readIndex with a damaged index", () => {
     expect(readIndex(dir)).toEqual([sampleEntry1]);
   });
 
+  it.each(["\n", "\n\n  \n"])("rejects a broken record terminated by %j", (ending) => {
+    const dir = tempIndex(`${JSON.stringify(sampleEntry1)}\n{"eid":${ending}`);
+    expect(() => readIndex(dir)).toThrow(`${INDEX_FILE}, 2. sor.`);
+  });
+
   it("throws with the file path and line number for a broken middle line", () => {
     const dir = tempIndex(
       `${JSON.stringify(sampleEntry1)}\n{"eid":\n${JSON.stringify(sampleEntry2)}\n`
