@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -228,6 +237,46 @@ describe("createReporter - debug capture", () => {
       expect(stderr.output).toContain(failure.message);
     }
   });
+
+  it.runIf(process.platform === "darwin")(
+    "rejects an ACL grant even when a 0700 directory has extended attributes",
+    async () => {
+      const debugDir = tempDir();
+      execFileSync("/usr/bin/xattr", ["-w", "org.test.synthetic", "x", debugDir]);
+      execFileSync("/bin/chmod", ["+a", "everyone allow list,search", debugDir]);
+      expect(statSync(debugDir).mode & 0o777).toBe(0o700);
+      const reporter = createReporter({ json: true, debugDir });
+      const screenshot = vi.spyOn(fakePage, "screenshot");
+      await reporter.capture(fakePage, "error");
+      expect(screenshot).not.toHaveBeenCalled();
+      expect(readdirSync(debugDir)).toEqual([]);
+      expect(reporter.steps.at(-1)).toMatchObject({ step: "debug:error", ok: false });
+    }
+  );
+
+  it.runIf(process.platform === "darwin")("replaces a capture without its old ACL", async () => {
+    const debugDir = tempDir();
+    const file = join(debugDir, "error.png");
+    writeFileSync(file, "old", { mode: 0o600 });
+    execFileSync("/bin/chmod", ["+a", "everyone allow read", file]);
+    const reporter = createReporter({ json: true, debugDir });
+    await reporter.capture(fakePage, "error");
+    expect(readFileSync(file, "utf8")).toBe("png-bytes");
+    expect(execFileSync("/bin/ls", ["-den", file], { encoding: "utf8" })).not.toContain(" allow ");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "never writes through an existing capture symlink",
+    async () => {
+      const debugDir = tempDir();
+      const target = join(tempDir(), "target");
+      writeFileSync(target, "old");
+      symlinkSync(target, join(debugDir, "error.png"));
+      const reporter = createReporter({ json: true, debugDir });
+      await reporter.capture(fakePage, "error");
+      expect(readFileSync(target, "utf8")).toBe("old");
+    }
+  );
 
   it.skipIf(process.platform === "win32")(
     "keeps a private debug dir and tightens an existing capture file",

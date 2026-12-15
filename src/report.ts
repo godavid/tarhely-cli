@@ -4,7 +4,18 @@
 // Agent (`--json`): a stdout-ra EGYETLEN JSON-objektum a végén, a lépések
 // benne; a stderr csendes. Így a stdout mindig gépileg feldolgozható.
 
-import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
 import { join } from "node:path";
 
 import type { Page } from "playwright";
@@ -13,12 +24,35 @@ import { EXIT_CODES, type ExitCode, exitCodeOf, TarhelyError } from "./errors.js
 import type { StepFn } from "./kau/login.js";
 import { assertOutDirNotCommittable } from "./outdir.js";
 
-/** Személyes adatot tartalmazhat: csak a tulajdonos olvashatja, meglévő fájlnál is. */
+/** A macOS ACL a 0700 mód mellett is adhat jogot. Az @ elfedheti a + jelet. */
+function hasPrivateAcl(dir: string): boolean {
+  if (process.platform !== "darwin") return true;
+  const result = spawnSync("/bin/ls", ["-den", "."], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { LC_ALL: "C" }
+  });
+  if (result.status !== 0 || result.stderr) return false;
+  const [entry, ...rules] = result.stdout.trimEnd().split("\n");
+  return (
+    entry?.startsWith("d") === true &&
+    rules.every((rule) => /^ *\d+: \S+ (?:inherited )?deny /.test(rule))
+  );
+}
+
+/** Új fájllal cseréljük le a régit, így nem örököljük az ACL-jét és nem követünk linket. */
 function writePrivate(path: string, data: string | Uint8Array): void {
-  if (existsSync(path)) {
-    chmodSync(path, 0o600);
+  const temp = `${path}.${randomUUID()}`;
+  const fd = openSync(temp, "wx", 0o600);
+  try {
+    writeFileSync(fd, data);
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  } finally {
+    closeSync(fd);
   }
-  writeFileSync(path, data, { mode: 0o600 });
 }
 
 export interface StepEntry {
@@ -108,16 +142,17 @@ export function createReporter(options: ReporterOptions): Reporter {
           );
         }
         mkdirSync(options.debugDir, { recursive: true, mode: 0o700 });
-        const dir = statSync(options.debugDir);
-        if (dir.uid !== process.geteuid() || (dir.mode & 0o077) !== 0) {
+        const debugDir = realpathSync(options.debugDir);
+        const dir = statSync(debugDir);
+        if (dir.uid !== process.geteuid() || (dir.mode & 0o077) !== 0 || !hasPrivateAcl(debugDir)) {
           throw new Error(
             "A diagnosztika mentése kimaradt. A --debug-dir kapcsolóval adj meg egy saját, csak számodra hozzáférhető mappát (0700)."
           );
         }
         const png = await page.screenshot({ fullPage: true });
-        writePrivate(join(options.debugDir, `${name}.png`), png);
+        writePrivate(join(debugDir, `${name}.png`), png);
         const aria = await page.locator("body").ariaSnapshot();
-        writePrivate(join(options.debugDir, `${name}.aria.yaml`), aria);
+        writePrivate(join(debugDir, `${name}.aria.yaml`), aria);
         reporter.step(`debug:${name}`, true, options.debugDir);
       } catch (error) {
         reporter.step(
