@@ -106,6 +106,23 @@ describe("load", () => {
     expect(store.load()).toBeNull();
   });
 
+  it.each([
+    ["malformed JSON", "synthetic-format-marker"],
+    ["null", "null"],
+    ["array", "[]"],
+    ["primitive", "42"],
+    ["wrong field type", JSON.stringify({ ...syntheticCreds, password: 42 })]
+  ])("reports %s in the keyring without exposing stored data", (_label, raw) => {
+    const store = createCredentialStore({}, createMemoryKeyring(raw));
+    expect(() => store.load()).toThrow(
+      expect.objectContaining({
+        name: "TarhelyError",
+        code: EXIT_CODES.unknown,
+        message: "A kulcstartóban tárolt belépő formátuma hibás."
+      })
+    );
+  });
+
   it("throws TarhelyError code 2 when only 1 env variable is set", () => {
     const store = createCredentialStore({ TARHELY_USERNAME: "pelda_user" }, createMemoryKeyring());
     expect(() => store.load()).toThrow(
