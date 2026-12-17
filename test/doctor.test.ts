@@ -94,6 +94,33 @@ describe("runDoctor", () => {
     expect(code).toBe(EXIT_CODES.noCredentials);
   });
 
+  it.each([
+    ["keyring", EXIT_CODES.unknown, "A kulcstartó zárolva van"],
+    ["env", EXIT_CODES.noCredentials, "Hiányos env-belépő"]
+  ] as const)("reports the %s store error with exit code %s", async (source, expected, detail) => {
+    const stdout = createMemoryStream();
+    const reporter = createReporter({ json: true, debugDir: null, stdout: stdout.stream });
+    const code = await runDoctor({
+      store: {
+        ...createFakeStore(null),
+        load: () => {
+          throw new TarhelyError(expected, detail);
+        },
+        source: () => source
+      },
+      reporter,
+      fetchImpl: async () => new Response(null, { status: 302 }),
+      nodeVersion: "22.4.0"
+    });
+    expect(code).toBe(expected);
+    const parsed = JSON.parse(stdout.output) as { checks: DoctorCheck[] };
+    expect(parsed.checks.find((check) => check.name === "belepo")).toEqual({
+      name: "belepo",
+      ok: false,
+      detail
+    });
+  });
+
   it("marks belepo check as not ok when credentials are missing", async () => {
     const stdout = createMemoryStream();
     const reporter = createReporter({ json: true, debugDir: null, stdout: stdout.stream });

@@ -36,7 +36,8 @@ Opciók:
   -h, --help                             ez a súgó
   -v, --version                          verzió
 
-Kilépési kódok: 0 ok · 1 hiba · 2 nincs belépő · 3 belépés sikertelen ·
+Kilépési kódok: 0 ok · 1 hiba (pl. zárolt kulcstartó) · 2 nincs vagy hiányos a belépő ·
+3 belépés sikertelen (a doctor is ezt adja érvénytelen TOTP-seednél) ·
 4 a portál megváltozott · 5 részleges letöltés
 `;
 
