@@ -184,7 +184,7 @@ describe("extractZip", () => {
     try {
       const zip = Buffer.from(zipSync({ "irat.pdf": Buffer.from("tartalom") }));
       const oversized = declareUncompressedSize(zip, 201 * 1024 * 1024);
-      expect(() => extractZip(oversized, tmpDir)).toThrow();
+      expect(() => extractZip(oversized, tmpDir)).toThrow("invalid zip data");
       expect(fs.readdirSync(tmpDir)).toEqual([]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
