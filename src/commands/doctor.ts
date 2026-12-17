@@ -1,7 +1,7 @@
 // Környezet-ellenőrzés belépés nélkül: az agent ezzel dönti el, mi hiányzik.
 
 import { isChromiumInstalled } from "../browser.js";
-import { EXIT_CODES, TarhelyError } from "../errors.js";
+import { EXIT_CODES, type ExitCode, TarhelyError } from "../errors.js";
 import { chromiumInstallCommand, invocationPrefix } from "../invocation.js";
 import { isDecodableTotpSeed } from "../kau/totp.js";
 import type { Reporter } from "../report.js";
@@ -52,6 +52,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
 
   let credentialsOk = false;
   let seedInvalid = false;
+  let credentialErrorCode: ExitCode | undefined;
   try {
     const credentials = store.load();
     credentialsOk = credentials !== null;
@@ -66,6 +67,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
           : `nincs — ${invocationPrefix()} init (saját terminálban)`
     });
   } catch (error) {
+    if (error instanceof TarhelyError) credentialErrorCode = error.code;
     checks.push({
       name: "belepo",
       ok: false,
@@ -91,7 +93,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   if (!allOk && !reporter.json) {
     reporter.info("\nVan javítanivaló, lásd a ✗ sorokat.");
   }
-  return reporter.finish({ checks }, code);
+  return reporter.finish({ checks }, credentialErrorCode ?? code);
 }
 
 async function checkNetwork(fetchImpl: typeof fetch): Promise<DoctorCheck> {

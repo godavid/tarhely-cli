@@ -44,6 +44,10 @@ export const ENV_KEYS = {
 const KEYRING_SERVICE = "tarhely-cli";
 const KEYRING_ACCOUNT = "default";
 
+function invalidKeyringCredentials(): TarhelyError {
+  return new TarhelyError(EXIT_CODES.unknown, "A kulcstartóban tárolt belépő formátuma hibás.");
+}
+
 export function createCredentialStore(
   env: NodeJS.ProcessEnv = process.env,
   keyring: KeyringAdapter = createSystemKeyring()
@@ -75,11 +79,31 @@ export function createCredentialStore(
     if (raw === null || raw === "") {
       return null;
     }
-    const parsed = JSON.parse(raw) as Partial<Credentials>;
-    if (!parsed.username || !parsed.password || !parsed.totpSeed) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw invalidKeyringCredentials();
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw invalidKeyringCredentials();
+    }
+    const {
+      username = "",
+      password = "",
+      totpSeed = ""
+    } = parsed as Partial<Record<keyof Credentials, unknown>>;
+    if (
+      typeof username !== "string" ||
+      typeof password !== "string" ||
+      typeof totpSeed !== "string"
+    ) {
+      throw invalidKeyringCredentials();
+    }
+    if (!username || !password || !totpSeed) {
       return null;
     }
-    return { username: parsed.username, password: parsed.password, totpSeed: parsed.totpSeed };
+    return { username, password, totpSeed };
   }
 
   const store: CredentialStore = {
