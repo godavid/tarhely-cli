@@ -31,7 +31,7 @@ function readSources(): Record<string, string> {
 // reguláris literál, ha előtte nem állhat osztás. Komment csak sor elején vagy szóköz után
 // kezdődik. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
 const REGEX =
-  /(?<=(?:[(,=:[!&|?{};]|\breturn|^)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//
+  /(?<=(?:[(,=:[!&|?{};]|=>|\breturn|^)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//
     .source;
 const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/.source;
 const NESTED = /`(?:\\.|[^`\\])*`/.source;
@@ -404,6 +404,13 @@ describe("module boundaries", () => {
     const line =
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a minta maga sablonliterál
       'const q = `"${value.replace(/(["\\\\$`])/g, "x")}"`;\n/** Lásd `x`. A process.env nem számít. */';
+    const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${line}\n` };
+    expect(violations(mutated)).toEqual([]);
+  });
+
+  it("treats a regular expression right after an arrow as one literal", () => {
+    const line =
+      "const has = (s: string) => /[`]/.test(s);\n/** Lásd `x`. A process.env nem számít. */";
     const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${line}\n` };
     expect(violations(mutated)).toEqual([]);
   });
