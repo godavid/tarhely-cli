@@ -215,6 +215,21 @@ describe("extractZip", () => {
     }
   });
 
+  it("extracts a zip whose zip64 locator points outside the file, as fflate does", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
+    try {
+      const zip = Buffer.from(zipSync({ "a.txt": new Uint8Array(3) }));
+      const locator = Buffer.alloc(20);
+      locator.writeUInt32LE(0x07064b50, 0);
+      locator.writeBigUInt64LE(2n ** 40n, 8);
+      const end = zip.length - 22;
+      const patched = Buffer.concat([zip.subarray(0, end), locator, zip.subarray(end)]);
+      expect(extractZip(patched, tmpDir)).toEqual(["a.txt"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects a deflated entry that declares an impossible compression ratio and writes no files", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
     try {

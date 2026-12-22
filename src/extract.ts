@@ -53,7 +53,8 @@ function directoryCrcs(bytes: Buffer): number[] {
   let offset = bytes.readUInt32LE(end + 16);
   if (end >= 20 && bytes.readUInt32LE(end - 20) === 0x07064b50) {
     const zip64 = Number(bytes.readBigUInt64LE(end - 12));
-    if (bytes.readUInt32LE(zip64) === 0x06064b50) {
+    // A fájlon kívülre mutató címet az fflate is átlépi (ott nullát olvas).
+    if (zip64 + 56 <= bytes.length && bytes.readUInt32LE(zip64) === 0x06064b50) {
       count = bytes.readUInt32LE(zip64 + 32);
       offset = Number(bytes.readBigUInt64LE(zip64 + 48));
     }
