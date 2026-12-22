@@ -75,6 +75,10 @@ interface FakeOptions {
   readonly failingFill?: string;
   /** A portál a belépő elküldése után melyik lépésnél ragadjon. */
   readonly rejects?: "password" | "code";
+  /** A KAÜ-gomb után nem jelenik meg a belépőűrlap. */
+  readonly noForm?: boolean;
+  /** A belépés előtti lap címe (alapból a KAÜ). */
+  readonly formUrl?: string;
 }
 
 function fakePage(options: FakeOptions = {}) {
@@ -108,7 +112,7 @@ function fakePage(options: FakeOptions = {}) {
       if (options.gotoError !== undefined) {
         throw new Error(options.gotoError);
       }
-      current = FORM_URL;
+      current = options.formUrl ?? FORM_URL;
     },
     waitForTimeout: async (ms: number) => {
       pauses.push(ms);
@@ -133,6 +137,9 @@ function fakePage(options: FakeOptions = {}) {
       return locator(typeof name === "string" && name.startsWith("Ügyfélkapu+"));
     },
     waitForSelector: async (selector: string) => {
+      if (selector === "#name" && options.noForm) {
+        throw new Error("page.waitForSelector: Timeout exceeded");
+      }
       if (selector === "#identifier" && options.rejects === "password") {
         throw new Error("page.waitForSelector: Timeout exceeded");
       }
@@ -211,6 +218,24 @@ describe("loginToKau", () => {
       fills: []
     });
     expect(error.message).toContain("a KAÜ-választó nem töltött be");
+  });
+
+  it("retries when the login form never appears, then fails as a capturable portal error", async () => {
+    const { page, gotos, fills } = fakePage({ noForm: true });
+    const error = await failureOf(login(page).done);
+    expect({ error, opened: gotos.length, fills }).toMatchObject({
+      error: { code: EXIT_CODES.portalChanged, capturable: true },
+      opened: 3,
+      fills: []
+    });
+  });
+
+  it("does not take a target address in the query for a successful login", async () => {
+    const { page } = fakePage({
+      rejects: "code",
+      formUrl: `https://kau.gov.hu/proxy/otp?RelayState=${TARGET}`
+    });
+    await expect(login(page).done).rejects.toMatchObject({ code: EXIT_CODES.loginFailed });
   });
 
   it.each([

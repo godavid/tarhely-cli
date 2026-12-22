@@ -290,7 +290,8 @@ async function runLogin(page: Page, options: LoginOptions, step: StepFn): Promis
     .waitForURL((url) => url.host.includes(targetHost), { timeout: 45_000 })
     .catch(() => {});
   await page.waitForTimeout(2000);
-  if (!page.url().includes(targetHost)) {
+  // A hostot nézzük, nem a teljes címet: a lekérdezés is hordozhatja a célfelület címét.
+  if (!hostOf(page).includes(targetHost)) {
     if (await isVisible(page, "#identifier")) {
       throw loginFailedError(
         "a portál nem fogadta el a hitelesítő kódot (rossz TOTP-seed vagy pontatlan óra)"
@@ -299,6 +300,14 @@ async function runLogin(page: Page, options: LoginOptions, step: StepFn): Promis
     throw loginFailedError(`a belépés után nem a célfelületen vagyunk (${pageLocation(page)})`);
   }
   step("logged-in", true, pageLocation(page));
+}
+
+function hostOf(page: Page): string {
+  try {
+    return new URL(page.url()).host;
+  } catch {
+    return "";
+  }
 }
 
 // A lekérdezési paraméterek nélkül: a KAÜ-cím a SAML-kérést is hordozhatja.
@@ -326,7 +335,9 @@ function message(error: unknown): string {
   const reason = lines.find((line) =>
     /intercepts pointer events|not visible|not enabled|not attached|hidden/.test(line)
   );
-  return withoutQueries(reason ? `${first} ${reason.replace(/^-\s*/, "")}` : first);
+  return withoutQueries(
+    reason && reason !== first ? `${first} ${reason.replace(/^-\s*/, "")}` : first
+  );
 }
 
 function withoutQueries(text: string): string {
