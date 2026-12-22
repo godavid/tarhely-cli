@@ -133,3 +133,11 @@ A `<mappa>` a letöltési mappa: mindig ugyanazt add meg (lásd `--out` fent).
   megelőzi a kulcstartót, ezért az `init` ezen nem segít: a felhasználó adja meg
   mindhármat, vagy törölje őket.
 - A belépés TOTP-lépése pontatlan rendszeróránál bukik: kérd meg, ellenőrizze a gép óráját.
+- `net::ERR_…` hálózati hiba a belépésnél (pl. `ERR_PROXY_CONNECTION_FAILED`,
+  `ERR_NAME_NOT_RESOLVED`) → ha a gép csak proxyn át ér ki (vállalati vagy rendszer-proxy), a
+  belépés nem működik: a CLI böngészőjének közvetlen kapcsolat kell. Az újrafuttatás és az
+  `init` ezen nem segít; a felhasználó dönthet proxy nélküli hálózat mellett. A proxy- és
+  hálózati beállításait ne módosítsd helyette. Ha a kapcsolat közvetlen és működik, az
+  `ERR_NAME_NOT_RESOLVED` azt is jelentheti, hogy a portál olyan címre irányít át, amelyet a CLI
+  nem enged: ezen a hálózat cseréje sem segít, a CLI-t kell módosítani. Az `ERR_CERT_…`
+  tanúsítványhiba, nem proxy-korlát.
