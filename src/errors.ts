@@ -62,11 +62,12 @@ export function withEnvLoginHint(error: TarhelyError, envKeys: readonly string[]
   return replaced;
 }
 
-export function portalChangedError(detail: string): TarhelyError {
+export function portalChangedError(detail: string, hint?: string): TarhelyError {
   return new TarhelyError(
     EXIT_CODES.portalChanged,
     `A portál másképp viselkedik, mint amire az eszköz készült: ${detail}`,
-    "Nyiss issue-t a hibaüzenettel (postafiók- és cégnév, törzsszám, érkeztetési szám nélkül). Ha --debug-dir <mappa> kapcsolóval képet is készítesz, a mappa repón kívül legyen, és a képernyőképet vagy az .aria.yaml-t csak kitakarva csatold: a belépés utáni lap leveleket mutat."
+    hint ??
+      "Nyiss issue-t a hibaüzenettel (postafiók- és cégnév, törzsszám, érkeztetési szám nélkül). Ha --debug-dir <mappa> kapcsolóval képet is készítesz, a mappa repón kívül legyen, és a képernyőképet vagy az .aria.yaml-t csak kitakarva csatold: a belépés utáni lap leveleket mutat."
   );
 }
 
