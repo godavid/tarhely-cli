@@ -4,7 +4,7 @@
 
 import type { Page } from "playwright";
 import { launchBrowser } from "./browser.js";
-import { EXIT_CODES, TarhelyError, withEnvLoginHint } from "./errors.js";
+import { EXIT_CODES, TarhelyError, withEnvLoginHint, withNetworkHint } from "./errors.js";
 import { loginToKau } from "./kau/login.js";
 import type { Reporter } from "./report.js";
 import { type CredentialStore, ENV_KEYS } from "./store/credentials.js";
@@ -53,7 +53,7 @@ export async function withSession<T>(
     if (loggedIn || safeBeforeSecrets) {
       await options.reporter.capture(browser.page, "error");
     }
-    throw withEnvHint(error, options.store);
+    throw withEnvHint(loggedIn ? error : withNetworkHint(error), options.store);
   } finally {
     await browser.close();
   }

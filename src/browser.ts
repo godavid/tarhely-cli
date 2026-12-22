@@ -26,10 +26,12 @@ export function isAllowedHost(host: string, allowed: readonly string[] = ALLOWED
 }
 
 /**
- * Chromium-kapcsoló: a névfeloldó a listán kívüli hosztra `~NOTFOUND`-ot ad, ezért semmilyen
- * csatorna (munkaszál, Service Worker, WebSocket, átirányítás, IP-literál) nem éri el. Ez a
- * hálózat alsó rétege; a `context.route` és társai csak a szebb hibát és a második védelmet adják.
- * Az `ALLOWED_HOSTS`-ból képződik, hogy egyetlen lista legyen.
+ * Chromium-kapcsoló: a névfeloldó a listán kívüli hosztra `~NOTFOUND`-ot ad. Ami a névfeloldón át
+ * kapcsolódik (kérés, WebSocket, átirányítás célja, munkaszál és Service Worker kérése,
+ * IP-literál, a proxy címe), az a listán kívüli célt nem éri el. Ez a hálózat alsó rétege; a
+ * `context.route` és társai a szebb hibát és a második védelmet adják. A WebRTC UDP-je nem megy
+ * a névfeloldón: azt nem ez, hanem a `launchBrowser` külön kapcsolója zárja. Lefedés:
+ * `test/browser-live.test.ts`. Az `ALLOWED_HOSTS`-ból képződik, hogy egyetlen lista legyen.
  */
 export function hostResolverRules(allowed: readonly string[] = ALLOWED_HOSTS): string {
   return ["MAP * ~NOTFOUND", ...allowed.map((pattern) => `EXCLUDE ${pattern}`)].join(", ");
