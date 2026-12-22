@@ -26,11 +26,18 @@ function readSources(): Record<string, string> {
   return out;
 }
 
-// A string- és sablonliterál (egy szint beágyazással) és a `\x` escape egyben illeszkedik és
-// megmarad, így a bennük álló `/*` vagy `//` nem nyit kommentet. Komment csak sor elején vagy
-// szóköz után kezdődik. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
-const KEPT_OR_COMMENT =
-  /(\\.|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|\$\{(?:`(?:\\.|[^`\\])*`|[^`}])*\}|[^`\\])*`)|(?<!\S)(?:\/\*[\s\S]*?\*\/|\/\/.*)/g;
+// A string-, sablon- (egy szint beágyazással) és reguláris literál, valamint a `\x` escape egyben
+// illeszkedik és megmarad, így a bennük álló `/*`, `//` vagy idézőjel nem nyit mást. A `/` akkor
+// reguláris literál, ha előtte nem állhat osztás. Komment csak sor elején vagy szóköz után
+// kezdődik. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
+const REGEX =
+  /(?<=(?:[(,=:[!&|?{};]|\breturn|^)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//
+    .source;
+const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/.source;
+const NESTED = /`(?:\\.|[^`\\])*`/.source;
+const TEMPLATE = `\`(?:\\\\.|\\$\\{(?:${NESTED}|${REGEX}|[^\`}])*\\}|[^\`\\\\])*\``;
+const COMMENT = /(?<!\S)(?:\/\*[\s\S]*?\*\/|\/\/.*)/.source;
+const KEPT_OR_COMMENT = new RegExp(`(\\\\.|${STRING}|${TEMPLATE}|${REGEX})|${COMMENT}`, "gm");
 
 function stripComments(source: string): string {
   return source.replace(KEPT_OR_COMMENT, (_match, kept: string | undefined) => kept ?? "");
@@ -185,7 +192,9 @@ const CALL_RULES: readonly CallRule[] = [
   // A `fetch` értékként továbbadva (`const get = fetch`): csak a `doctor` alapértéke.
   {
     what: "fetch aliasolása",
-    pattern: /(?<![\w$.-]|\btypeof\s+)fetch\b(?![\w$-]|\s*[(:])|\bglobalThis\s*\.\s*fetch\b/,
+    // A `? fetch :` ág is érték, nem objektumkulcs.
+    pattern:
+      /(?<![\w$.-]|\btypeof\s+)fetch\b(?![\w$-]|\s*[(:])|(?<!\?)\?\s*fetch\s*:|\b(globalThis|window|self)\s*\.\s*fetch\b/,
     onlyIn: ["commands/doctor"]
   },
   // `--json` mellett a stdout egyetlen JSON-objektum, amit a `report.ts` ír; a `main.ts` csak
@@ -324,6 +333,8 @@ describe("module boundaries", () => {
       ["session", "const { env } = process;", "process.env"],
       ["session", "const get = fetch;", "fetch aliasolása"],
       ["tarhely/inbox", "const get = globalThis.fetch;", "fetch aliasolása"],
+      ["session", "const get = window.fetch;", "fetch aliasolása"],
+      ["session", "const get = custom ? fetch : other;", "fetch aliasolása"],
       ["tarhely/mailbox", "await page.evaluate<() => string>('x');", "az evaluate-nek"],
       ["commands/init", "require.resolve ('playwright/cli');", "require.resolve"],
       ["commands/init", "createRequire(url).resolve('playwright/cli');", "require.resolve"]
@@ -362,7 +373,10 @@ describe("module boundaries", () => {
       "const dir = `dir /*`;",
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a minta maga sablonliterál
       'const nested = `a ${on ? ` /* ${b}` : ""} c`;',
-      'const url = "a //b";'
+      'const url = "a //b";',
+      // Idézőjelet vagy `/*`-t tartalmazó reguláris kifejezés.
+      'const quoted = value.replace(/(["\\\\$`])/g, "x"); const dir = `dir /*`;',
+      "const slashes = /[/*]+/; const star = /a\\/*b/;"
     ];
     for (const opener of openers) {
       const hidden = `${opener} await page.screenshot();\n/** vége */\n`;
@@ -382,6 +396,15 @@ describe("module boundaries", () => {
       ...sources,
       "commands/list": `${lines.join("\n")}\n${sources["commands/list"]}`
     };
+    expect(violations(mutated)).toEqual([]);
+  });
+
+  it("drops a comment that follows a regular expression with a backtick", () => {
+    // A `src/invocation.ts` alakja: fordított idézőjel a `${…}`-ben álló reguláris kifejezésben.
+    const line =
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a minta maga sablonliterál
+      'const q = `"${value.replace(/(["\\\\$`])/g, "x")}"`;\n/** Lásd `x`. A process.env nem számít. */';
+    const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${line}\n` };
     expect(violations(mutated)).toEqual([]);
   });
 
