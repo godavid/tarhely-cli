@@ -70,6 +70,26 @@ export function portalChangedError(detail: string): TarhelyError {
   );
 }
 
+/**
+ * A belépés előtti nyers hálózati hiba (`net::ERR_…`) magában nem mond teendőt. A leggyakoribb,
+ * kívülről nem látható ok a proxy: a böngésző névfeloldó-szabálya a proxy címét is elzárja
+ * (`src/browser.ts`). Más hibát változatlanul ad vissza.
+ */
+export function withNetworkHint(error: unknown): unknown {
+  if (
+    error instanceof TarhelyError ||
+    !(error instanceof Error) ||
+    !error.message.includes("net::ERR_")
+  ) {
+    return error;
+  }
+  return new TarhelyError(
+    EXIT_CODES.unknown,
+    error.message,
+    "Hálózati hiba a belépés közben: ellenőrizd az internetkapcsolatot. Ha a hálózatod csak proxyn át ér ki, a belépés nem működik: a böngészőnek közvetlen kapcsolat kell."
+  );
+}
+
 export function exitCodeOf(error: unknown): ExitCode {
   return error instanceof TarhelyError ? error.code : EXIT_CODES.unknown;
 }
