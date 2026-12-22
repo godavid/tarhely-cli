@@ -6,12 +6,12 @@
 //
 // INVARIANT: kitöltött belépőmezőről soha nincs képernyőkép vagy aria-snapshot, mert
 // a mezők értéke bekerülne az artefaktumba. Egyetlen kivétel a titkok begépelése előtti
-// hiba: azt `capturable = true` jelöli (a KAÜ-gomb lépése, lent), a képet a
+// hiba: azt `capturable = true` jelöli (a KAÜ-választó és a KAÜ-gomb lépése), a képet a
 // `withSession` készíti (src/session.ts). Lásd AGENTS.md, Invariánsok, „Diagnosztika”.
 
 import type { Page } from "playwright";
 
-import { loginFailedError, portalChangedError } from "../errors.js";
+import { loginFailedError, portalChangedError, TarhelyError } from "../errors.js";
 import { isDecodableTotpSeed, secondsLeftInWindow, totpCode } from "./totp.js";
 
 export interface LoginOptions {
@@ -24,6 +24,11 @@ export interface LoginOptions {
 export type StepFn = (name: string, ok: boolean, detail?: string | null) => void;
 
 const KAU_BUTTON_LABEL = "Ügyfélkapu+ hitelesítő alkalmazással";
+// A belépőűrlapig vezető út összesen ennyiszer indulhat.
+const LOGIN_FORM_ATTEMPTS = 3;
+const LOGIN_FORM_RETRY_PAUSE_MS = 5_000;
+// Ennyi eltelt idő után új kísérlet nem indul.
+const LOGIN_FORM_RETRY_BUDGET_MS = 90_000;
 // A Playwright hívásnaplója színezett; a vezérlőkaraktert nem literálként írjuk.
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g");
 
@@ -85,6 +90,32 @@ async function waitForKauPage(page: Page): Promise<void> {
       timeout: 30_000
     })
     .catch(() => {});
+}
+
+// A KAÜ időnként üres lapot vagy hibaoldalt (503) ad. A hiányzó választót itt mondjuk
+// ki, különben a lenyíló hiánya sikernek látszik.
+async function requireKauSelection(page: Page): Promise<void> {
+  try {
+    await page
+      .getByRole("button", { name: KAU_BUTTON_LABEL })
+      .first()
+      .waitFor({ state: "attached", timeout: 10_000 });
+  } catch {
+    throw beforeSecrets(
+      portalChangedError(
+        "a KAÜ-választó nem töltött be (üres lap vagy hibaoldal)",
+        "Próbáld újra később. Issue-t csak tartós hibánál nyiss, postafiók- és cégnév, törzsszám, érkeztetési szám nélkül."
+      )
+    );
+  }
+}
+
+// Itt még semmilyen titok nincs a lapon, a képernyőkép veszélytelen és hasznos.
+// INVARIANT: capturable csak a #name kitöltése előtti hiba lehet; a fill után dobott hiba
+// soha nem capturable. Lásd AGENTS.md, Invariánsok, „Diagnosztika”.
+function beforeSecrets(failure: TarhelyError): TarhelyError {
+  failure.capturable = true;
+  return failure;
 }
 
 // A lenyíló nyitását az `aria-expanded` állapotán ellenőrizzük, nem időzítésen.
@@ -153,20 +184,8 @@ async function isVisible(page: Page, selector: string): Promise<boolean> {
     .catch(() => false);
 }
 
-/**
- * Belép a KAÜ-n, és a megadott hatósági felületen hagyja a böngészőt.
- *
- * Hibáknál megkülönbözteti a rossz belépőt (a form ugyanott marad) a portál
- * változásától (a várt elem sehol), mert a felhasználónak más a teendője.
- */
-export async function loginToKau(page: Page, options: LoginOptions, step: StepFn): Promise<void> {
-  const { targetUrl, username, password, totpSeed } = options;
-
-  // A portál megszólítása előtt: egy hibás seed ne hagyjon félbehagyott belépést.
-  if (!isDecodableTotpSeed(totpSeed)) {
-    throw loginFailedError("a TOTP-seed nem érvényes base32 kulcs");
-  }
-
+// Az út a célfelülettől a belépőűrlapig. Titok itt még nem kerül a lapra.
+async function openLoginForm(page: Page, targetUrl: string, step: StepFn): Promise<void> {
   await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForTimeout(3000);
   await acceptCookies(page);
@@ -175,6 +194,7 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
   await advanceToKauSelection(page, step);
 
   await waitForKauPage(page);
+  await requireKauSelection(page);
   const opened = await openKauDropdown(page);
   step("kau-lenyilo", opened, opened ? null : "nem nyílt ki, tartalék út");
 
@@ -182,15 +202,62 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
     await clickKauButton(page, step);
     await page.waitForSelector("#name", { timeout: 30_000 });
   } catch (error) {
-    const failure = portalChangedError(
-      `nem található az „${KAU_BUTTON_LABEL}" belépési út (${message(error)})`
+    throw beforeSecrets(
+      portalChangedError(`nem található az „${KAU_BUTTON_LABEL}" belépési út (${message(error)})`)
     );
-    // Itt még semmilyen titok nincs a lapon, a képernyőkép veszélytelen és hasznos.
-    // INVARIANT: capturable csak itt, a #name kitöltése előtt; a fill után dobott hiba
-    // soha nem capturable. Lásd AGENTS.md, Invariánsok, „Diagnosztika”.
-    failure.capturable = true;
-    throw failure;
   }
+}
+
+// Csak a belépőűrlapig vezető út ismételhető: eddig sem felhasználónév, sem jelszó, sem
+// kód nem ment ki. Kitöltés után nincs ismétlés, mert az ismételt belépés zárolhatja a fiókot.
+async function openLoginFormWithRetry(page: Page, targetUrl: string, step: StepFn): Promise<void> {
+  const startedAt = Date.now();
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await openLoginForm(page, targetUrl, step);
+      return;
+    } catch (error) {
+      if (attempt >= LOGIN_FORM_ATTEMPTS) {
+        throw error;
+      }
+      await page.waitForTimeout(LOGIN_FORM_RETRY_PAUSE_MS).catch(() => {});
+      // A korlátot a szünet UTÁN nézzük: a szünet alatt is lejárhat.
+      if (Date.now() - startedAt > LOGIN_FORM_RETRY_BUDGET_MS) {
+        throw error;
+      }
+      step(
+        "kau-ujraproba",
+        false,
+        `${attempt}. kísérlet: ${message(error)} (${pageLocation(page)})`
+      );
+    }
+  }
+}
+
+/**
+ * Belép a KAÜ-n, és a megadott hatósági felületen hagyja a böngészőt.
+ *
+ * Hibáknál megkülönbözteti a rossz belépőt (a form ugyanott marad) a portál
+ * változásától (a várt elem sehol), mert a felhasználónak más a teendője. A
+ * továbbdobott hiba szövegében nincs Playwright-hívásnapló és URL-lekérdezés.
+ */
+export async function loginToKau(page: Page, options: LoginOptions, step: StepFn): Promise<void> {
+  try {
+    await runLogin(page, options, step);
+  } catch (error) {
+    throw error instanceof TarhelyError ? error : new Error(message(error));
+  }
+}
+
+async function runLogin(page: Page, options: LoginOptions, step: StepFn): Promise<void> {
+  const { targetUrl, username, password, totpSeed } = options;
+
+  // A portál megszólítása előtt: egy hibás seed ne hagyjon félbehagyott belépést.
+  if (!isDecodableTotpSeed(totpSeed)) {
+    throw loginFailedError("a TOTP-seed nem érvényes base32 kulcs");
+  }
+
+  await openLoginFormWithRetry(page, targetUrl, step);
   await page.waitForTimeout(1200);
   step("kau-form", true);
 
@@ -224,15 +291,34 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
     .waitForURL((url) => url.host.includes(targetHost), { timeout: 45_000 })
     .catch(() => {});
   await page.waitForTimeout(2000);
-  if (!page.url().includes(targetHost)) {
+  // A hostot nézzük, nem a teljes címet: a lekérdezés is hordozhatja a célfelület címét.
+  if (!hostOf(page).includes(targetHost)) {
     if (await isVisible(page, "#identifier")) {
       throw loginFailedError(
         "a portál nem fogadta el a hitelesítő kódot (rossz TOTP-seed vagy pontatlan óra)"
       );
     }
-    throw loginFailedError(`a belépés után nem a célfelületen vagyunk (${page.url()})`);
+    throw loginFailedError(`a belépés után nem a célfelületen vagyunk (${pageLocation(page)})`);
   }
-  step("logged-in", true, page.url());
+  step("logged-in", true, pageLocation(page));
+}
+
+function hostOf(page: Page): string {
+  try {
+    return new URL(page.url()).host;
+  } catch {
+    return "";
+  }
+}
+
+// A lekérdezési paraméterek nélkül: a KAÜ-cím a SAML-kérést is hordozhatja.
+function pageLocation(page: Page): string {
+  try {
+    const { host, pathname } = new URL(page.url());
+    return `${host}${pathname}`;
+  } catch {
+    return "ismeretlen lap";
+  }
 }
 
 // A Playwright hívásnaplójából az első sor mellé az OKOT is kiemeljük
@@ -240,7 +326,7 @@ export async function loginToKau(page: Page, options: LoginOptions, step: StepFn
 // átalakulását a hálózati lassúságtól.
 function message(error: unknown): string {
   if (!(error instanceof Error)) {
-    return String(error);
+    return withoutQueries(String(error));
   }
   const lines = error.message
     .replace(ANSI_ESCAPE, "")
@@ -250,5 +336,13 @@ function message(error: unknown): string {
   const reason = lines.find((line) =>
     /intercepts pointer events|not visible|not enabled|not attached|hidden/.test(line)
   );
-  return reason ? `${first} ${reason.replace(/^-\s*/, "")}` : first;
+  return withoutQueries(
+    reason && reason !== first ? `${first} ${reason.replace(/^-\s*/, "")}` : first
+  );
+}
+
+function withoutQueries(text: string): string {
+  return text
+    .replace(/(https?:\/\/[^\s"'<>?#]+)[?#][^\s"'<>]*/g, "$1")
+    .replace(/\?[^\s"'<>]*=[^\s"'<>]*/g, "");
 }
