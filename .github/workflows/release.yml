@@ -44,6 +44,10 @@ jobs:
               echo "::error::a tag (${GITHUB_REF_NAME}) build-metaadatot hordoz, az npm pedig levágná"
               exit 1
               ;;
+            *-*)
+              echo "::error::a tag (${GITHUB_REF_NAME}) előzetes verzió, a közzététel pedig nem ad dist-taget: az npm elutasítaná"
+              exit 1
+              ;;
           esac
           version="$(node -p "require('./package.json').version")"
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
@@ -100,8 +104,9 @@ jobs:
         # tarhely-cli, pontosan a tag verziója, és amelynek a publishConfig-ja a várt (a
         # csomag publishConfig.registry-je átirányíthatná az OIDC-cserét vagy a tokent).
         # A manifestet az npm saját pacote-ja oldja fel, a publish olvasási kapcsolóival
-        # (fullMetadata, fullReadJson). Ez átírja a verziót (a `+…` build-metaadatot levágja),
-        # ezért a nyers verziónak is egyeznie kell vele. A publishConfig kulcssorrendje közömbös.
+        # (fullMetadata, fullReadJson). Ez átírja a manifestet (a név szélső szóközeit és a
+        # verzió `+…` build-metaadatát levágja), ezért a nyers névnek és verziónak is egyeznie
+        # kell vele. A publishConfig kulcssorrendje közömbös.
         run: |
           set -eu
           set -- pack/*.tgz
@@ -119,8 +124,8 @@ jobs:
             pacote.manifest(spec, {})
           ]).then(([m, raw]) => {
             const ok = m.name === "tarhely-cli" && `v${m.version}` === process.env.GITHUB_REF_NAME &&
-              raw.version === m.version && isDeepStrictEqual(m.publishConfig, want);
-            console.log(JSON.stringify({ name: m.name, version: m.version, rawVersion: raw.version, publishConfig: m.publishConfig, ok }));
+              raw.name === m.name && raw.version === m.version && isDeepStrictEqual(m.publishConfig, want);
+            console.log(JSON.stringify({ name: m.name, rawName: raw.name, version: m.version, rawVersion: raw.version, publishConfig: m.publishConfig, ok }));
             process.exit(ok ? 0 : 1);
           });
           EOF
