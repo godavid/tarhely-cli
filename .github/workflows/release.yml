@@ -39,6 +39,12 @@ jobs:
             echo "::error::a tag (${GITHUB_REF_NAME}) commitja nincs a main-ben"
             exit 1
           fi
+          case "${GITHUB_REF_NAME}" in
+            *+*)
+              echo "::error::a tag (${GITHUB_REF_NAME}) build-metaadatot hordoz, az npm pedig levágná"
+              exit 1
+              ;;
+          esac
           version="$(node -p "require('./package.json').version")"
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
             echo "::error::a tag (${GITHUB_REF_NAME}) nem egyezik a package.json verziójával (v${version})"
@@ -93,7 +99,9 @@ jobs:
         # A build job kódot futtat (függőségek, tesztek): a publish csak azt adja fel, ami
         # tarhely-cli, pontosan a tag verziója, és amelynek a publishConfig-ja a várt (a
         # csomag publishConfig.registry-je átirányíthatná az OIDC-cserét vagy a tokent).
-        # A manifestet az npm saját pacote-ja oldja fel, ugyanúgy, mint a publish.
+        # A manifestet az npm saját pacote-ja oldja fel, a publish olvasási kapcsolóival
+        # (fullMetadata, fullReadJson). Ez átírja a verziót (a `+…` build-metaadatot levágja),
+        # ezért a nyers verziónak is egyeznie kell vele. A publishConfig kulcssorrendje közömbös.
         run: |
           set -eu
           set -- pack/*.tgz
@@ -101,13 +109,18 @@ jobs:
           cat > "${RUNNER_TEMP}/verify-tarball.cjs" <<'EOF'
           const path = require("node:path");
           const cp = require("node:child_process");
+          const { isDeepStrictEqual } = require("node:util");
           const root = cp.execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
           const pacote = require(path.join(root, "npm", "node_modules", "pacote"));
-          const want = JSON.stringify({ access: "public", provenance: true });
-          pacote.manifest(`file:${path.resolve(process.argv[2])}`, {}).then((m) => {
+          const want = { access: "public", provenance: true };
+          const spec = `file:${path.resolve(process.argv[2])}`;
+          Promise.all([
+            pacote.manifest(spec, { fullMetadata: true, fullReadJson: true }),
+            pacote.manifest(spec, {})
+          ]).then(([m, raw]) => {
             const ok = m.name === "tarhely-cli" && `v${m.version}` === process.env.GITHUB_REF_NAME &&
-              JSON.stringify(m.publishConfig) === want;
-            console.log(JSON.stringify({ name: m.name, version: m.version, publishConfig: m.publishConfig, ok }));
+              raw.version === m.version && isDeepStrictEqual(m.publishConfig, want);
+            console.log(JSON.stringify({ name: m.name, version: m.version, rawVersion: raw.version, publishConfig: m.publishConfig, ok }));
             process.exit(ok ? 0 : 1);
           });
           EOF
