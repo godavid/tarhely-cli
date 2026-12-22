@@ -13,7 +13,7 @@ ln -s "$cli" "$tmp/tarhely-cli"
 chmod +x "$cli" # az npm a bin telepítésekor ugyanezt teszi
 echo "smoke: node $(node -v)"
 
-# $1: a stdout elvárt részlete, a többi: a futtatandó parancs.
+# $1: sh-minta, amelyre a teljes stdoutnak illeszkednie kell, a többi: a futtatandó parancs.
 check() {
   want=$1
   shift
@@ -21,18 +21,23 @@ check() {
     echo "smoke: hibás kilépési kód: $*" >&2
     exit 1
   fi
+  # A $want idézőjel nélkül áll, hogy a `case` mintaként olvassa; `*` nélkül a teljes egyezés kell.
   case $out in
-    *"$want"*) ;;
+    $want) ;;
     *)
-      echo "smoke: a stdout nem tartalmazza ezt: '$want' ($*)" >&2
+      echo "smoke: a stdout nem illeszkedik erre: '$want' ($*)" >&2
       exit 1
       ;;
   esac
 }
 
-for run in "node $cli" "$tmp/tarhely-cli"; do
-  check "$version" $run --version
-  check "Használat:" $run --help
-  check "Használat:" $run --no-extract --help
-done
+# $@: a CLI-t indító parancs, argumentumonként, hogy a szóközös útvonal egyben maradjon.
+smoke() {
+  check "$version" "$@" --version
+  check "*Használat:*" "$@" --help
+  check "*Használat:*" "$@" --no-extract --help
+}
+
+smoke node "$cli"
+smoke "$tmp/tarhely-cli"
 echo "smoke: ok"
