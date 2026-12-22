@@ -212,8 +212,9 @@ A kiadást a tulajdonos indítja (2026-12-12, #24, #8). A közzététel a
 ellenőrzi a csomag tartalmát és `npm pack`-kal tarballt készít; a `publish` job (`npm` GitHub
 environment, `id-token: write`) pontosan azt a tarballt publikálja `--provenance`-szel. A
 workflow csak olyan tagről fut, amelynek a commitja a `main`-ben van, és amelynek a neve
-(`v<verzió>`) egyezik a `package.json` verziójával. Tárolt token nincs, kivéve az első
-kiadást (lásd lent).
+(`v<verzió>`) egyezik a `package.json` verziójával. A workflow elutasítja a
+build-metaadatos (`+…`) verziót, mert az npm levágná, és az előzetes (`-…`) verziót, mert az
+npm ahhoz külön dist-taget kér. Tárolt token nincs, kivéve az első kiadást (lásd lent).
 
 Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm-en):
 
@@ -228,6 +229,9 @@ Egyszeri beállítás (a tulajdonos, a `godavid/tarhely-cli` repóban és az npm
    godavid/tarhely-cli --file release.yml --env npm --allow-publish` (npm >= 11.15, a fiókon
    2FA). Ettől kezdve a kiadások tokent nem használnak. A `package.json` `publishConfig.provenance` miatt a helyi
    `npm publish` provenance-hibával bukik: a workflow a szándékolt út.
+   Nem ellenőrzött: az `npm trust` legkisebb verziója (11.15) és a 2 napos határidő az npm
+   dokumentációjából származik, a parancs még nem futott. Az első sikeres futása után ezt a
+   két mondatot töröld.
 
 Egy kiadás menete:
 
