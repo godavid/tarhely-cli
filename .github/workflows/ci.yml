@@ -21,6 +21,13 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # Az élő hálózati próba Chromiummal. A `pnpm test` még böngésző nélkül fut (ott ez
+      # kimarad); itt a REQUIRE_CHROMIUM miatt nem maradhat ki némán. Csak loopbackre megy.
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Élő böngésző-hálózati próba
+        run: pnpm exec vitest run test/browser-live.test.ts
+        env:
+          REQUIRE_CHROMIUM: "1"
       - run: pnpm build
       - run: node scripts/check-pack.mjs
       # A gitleaks-action az első pushon (nincs „before” SHA) hibás git-tartományt
