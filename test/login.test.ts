@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import type { Page } from "playwright";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EXIT_CODES } from "../src/errors.js";
+import { EXIT_CODES, type TarhelyError } from "../src/errors.js";
 import { fillSecret, loginToKau } from "../src/kau/login.js";
 import { createReporter } from "../src/report.js";
 
@@ -77,6 +77,8 @@ interface FakeOptions {
   readonly rejects?: "password" | "code";
   /** A KAÜ-gomb után nem jelenik meg a belépőűrlap. */
   readonly noForm?: boolean;
+  /** A meg nem jelenő űrlap hibaszövege. */
+  readonly formError?: string;
   /** A belépés előtti lap címe (alapból a KAÜ). */
   readonly formUrl?: string;
 }
@@ -138,7 +140,7 @@ function fakePage(options: FakeOptions = {}) {
     },
     waitForSelector: async (selector: string) => {
       if (selector === "#name" && options.noForm) {
-        throw new Error("page.waitForSelector: Timeout exceeded");
+        throw new Error(options.formError ?? "page.waitForSelector: Timeout exceeded");
       }
       if (selector === "#identifier" && options.rejects === "password") {
         throw new Error("page.waitForSelector: Timeout exceeded");
@@ -218,6 +220,7 @@ describe("loginToKau", () => {
       fills: []
     });
     expect(error.message).toContain("a KAÜ-választó nem töltött be");
+    expect((error as TarhelyError).hint).toContain("Próbáld újra később");
   });
 
   it("retries when the login form never appears, then fails as a capturable portal error", async () => {
@@ -228,6 +231,14 @@ describe("loginToKau", () => {
       opened: 3,
       fills: []
     });
+  });
+
+  it("logs the reason of a failed attempt once", async () => {
+    const { page } = fakePage({ noForm: true, formError: "element is not visible" });
+    const { done, steps } = login(page);
+    await failureOf(done);
+    const retry = steps.find((entry) => entry.name === "kau-ujraproba");
+    expect(retry?.detail.match(/element is not visible/g)).toHaveLength(1);
   });
 
   it("does not take a target address in the query for a successful login", async () => {

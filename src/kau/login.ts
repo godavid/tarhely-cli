@@ -103,7 +103,8 @@ async function requireKauSelection(page: Page): Promise<void> {
   } catch {
     throw beforeSecrets(
       portalChangedError(
-        "a KAÜ-választó nem töltött be (üres lap vagy hibaoldal; próbáld újra később)"
+        "a KAÜ-választó nem töltött be (üres lap vagy hibaoldal)",
+        "Próbáld újra később. Issue-t csak tartós hibánál nyiss, postafiók- és cégnév, törzsszám, érkeztetési szám nélkül."
       )
     );
   }
