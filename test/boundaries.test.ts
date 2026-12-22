@@ -26,10 +26,21 @@ function readSources(): Record<string, string> {
   return out;
 }
 
-// Komment csak sor elején vagy szóköz után kezdődhet: így a `"*/*"` (Accept-fejléc) vagy egy
-// `https://` nem nyel el kódot. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
+// A string-, sablon- (egy szint beágyazással) és reguláris literál, valamint a `\x` escape egyben
+// illeszkedik és megmarad, így a bennük álló `/*`, `//` vagy idézőjel nem nyit mást. A `/` akkor
+// reguláris literál, ha előtte nem állhat osztás. Komment csak sor elején vagy szóköz után
+// kezdődik. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
+const REGEX =
+  /(?<=(?:[(,=:[!&|?{};]|\breturn|^)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//
+    .source;
+const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/.source;
+const NESTED = /`(?:\\.|[^`\\])*`/.source;
+const TEMPLATE = `\`(?:\\\\.|\\$\\{(?:${NESTED}|${REGEX}|[^\`}])*\\}|[^\`\\\\])*\``;
+const COMMENT = /(?<!\S)(?:\/\*[\s\S]*?\*\/|\/\/.*)/.source;
+const KEPT_OR_COMMENT = new RegExp(`(\\\\.|${STRING}|${TEMPLATE}|${REGEX})|${COMMENT}`, "gm");
+
 function stripComments(source: string): string {
-  return source.replace(/(^|\s)\/\*[\s\S]*?\*\//g, "$1").replace(/(^|\s)\/\/.*$/gm, "$1");
+  return source.replace(KEPT_OR_COMMENT, (_match, kept: string | undefined) => kept ?? "");
 }
 
 interface ImportRef {
@@ -129,6 +140,30 @@ const LAYER_RULES: readonly LayerRule[] = [
   { applies: (k) => ["extract", "outdir", "prompt"].includes(k), allow: ["errors"] }
 ];
 
+/** Külső csomag egyedüli gazdája: máshol csak `import type`-pal jöhet. */
+const PACKAGE_OWNERS = [
+  { pattern: /^playwright(-core)?($|\/)/, owner: "browser" },
+  { pattern: /^@napi-rs\/keyring($|[-/])/, owner: "store/credentials" }
+];
+
+// `import … from "x"`, `import "x"`, `export … from "x"`, `import("x")`, `require("x")`,
+// `createRequire(…)("x")`.
+const PACKAGE_IMPORT =
+  /\b(?:import|export)\s+(type\s+)?(?:[\w$*{}\s,]*?\bfrom\s*)?["']([^."'\n][^"'\n]*)["']|\b(?:import|require|createRequire\s*\([^()]*\))\s*\(\s*["'`]([^."'`\n][^"'`\n]*)["'`]/g;
+
+function packageViolations(key: string, code: string): string[] {
+  const found: string[] = [];
+  for (const m of code.matchAll(PACKAGE_IMPORT)) {
+    const name = m[2] ?? m[3] ?? "";
+    for (const rule of PACKAGE_OWNERS) {
+      if (rule.pattern.test(name) && m[1] === undefined && key !== rule.owner) {
+        found.push(`${key}: a ${name} csomagot csak a ${rule.owner} importálhatja értékként`);
+      }
+    }
+  }
+  return found;
+}
+
 function matches(pattern: string, target: string): boolean {
   return pattern.endsWith("/*") ? target.startsWith(pattern.slice(0, -1)) : target === pattern;
 }
@@ -147,22 +182,55 @@ interface CallRule {
 const CALL_RULES: readonly CallRule[] = [
   { what: "loginToKau", pattern: /\bloginToKau\s*\(/, onlyIn: ["session", "kau/login"] },
   { what: ".capture(", pattern: /\.capture\s*\(/, onlyIn: ["session"] },
-  { what: "chromium.launch", pattern: /\bchromium\s*\.\s*launch\b/, onlyIn: ["browser"] },
+  // A `launchPersistentContext`, a `launchServer` és a `connectOverCDP` is böngészőindítás.
+  { what: "chromium.launch", pattern: /\bchromium\s*\.\s*(launch|connect)/, onlyIn: ["browser"] },
   { what: ".route(", pattern: /\.route(WebSocket)?\s*\(/, onlyIn: ["browser"] },
   { what: "screenshot", pattern: /\bscreenshot\b/, onlyIn: ["report"] },
   { what: "ariaSnapshot", pattern: /\bariaSnapshot\b/, onlyIn: ["report"] },
   // A `doctor` hálózati próbája injektált `fetchImpl`-t hív, nem közvetlen `fetch(`-t.
   { what: "fetch(", pattern: /\bfetch\s*\(/, onlyIn: ["tarhely/api"] },
-  // Az AGENTS.md Ismert csapdái (6., 8., 9.): mind élesben tört el egyszer.
+  // A `fetch` értékként továbbadva (`const get = fetch`): csak a `doctor` alapértéke.
+  {
+    what: "fetch aliasolása",
+    // A `? fetch :` ág is érték, nem objektumkulcs.
+    pattern:
+      /(?<![\w$.-]|\btypeof\s+)fetch\b(?![\w$-]|\s*[(:])|(?<!\?)\?\s*fetch\s*:|\b(globalThis|window|self)\s*\.\s*fetch\b/,
+    onlyIn: ["commands/doctor"]
+  },
+  // `--json` mellett a stdout egyetlen JSON-objektum, amit a `report.ts` ír; a `main.ts` csak
+  // a verziót és a súgót írja ki.
+  {
+    what: "stdout-írás",
+    pattern:
+      /\bprocess\s*\.\s*stdout\b|\bconsole\s*\.\s*(log|info|debug|dir|table)\b|\{[^{}]*\bstdout\b[^{}]*\}\s*(=\s*process\b|from\s*["'](node:)?process["'])/,
+    onlyIn: ["report", "main"]
+  },
+  {
+    what: "JSON-kimenet a main.ts-ben",
+    pattern: /\bJSON\s*\.\s*stringify\b/,
+    onlyIn: [],
+    scope: ["main"],
+    instead: "a riporter (report.ts)"
+  },
+  // A belépő env-ből csak a `credentials.ts`-en át olvasható.
+  {
+    what: "process.env",
+    pattern:
+      /\bprocess\s*\.\s*env\b|\{[^{}]*\benv\b[^{}]*\}\s*(=\s*process\b|from\s*["'](node:)?process["'])/,
+    onlyIn: ["store/credentials"]
+  },
+  // Az AGENTS.md Ismert csapdái (6., 8., 9.) közül a forrásszövegen felismerhető minták.
   {
     what: "string átadása az evaluate-nek",
-    pattern: /\.evaluate\s*(<[^()]*>)?\s*\(\s*["'`]/,
+    // A típusargumentumban zárójel és objektumtípus is állhat (`<() => string>`).
+    pattern: /\.evaluate\s*(<(?:[^;{}]|\{[^{}]*\})*?>)?\s*\(\s*["'`]/,
     onlyIn: [],
     instead: "valódi függvény (mint a fetchInPage)"
   },
   {
     what: 'require.resolve("playwright/cli")',
-    pattern: /require\.resolve\(\s*["'`]playwright\/cli["'`]/,
+    // Bármely `resolve` (a `createRequire(...)`-é is).
+    pattern: /\bresolve\s*\(\s*["'`]playwright\/cli(\.js)?["'`]/,
     onlyIn: [],
     instead: "playwright/package.json mappája + cli.js (playwrightCliPath)"
   },
@@ -201,6 +269,7 @@ function violations(sources: Record<string, string>): string[] {
       }
     }
     const code = stripComments(source);
+    found.push(...packageViolations(key, code));
     for (const call of CALL_RULES) {
       const inScope = call.scope?.includes(key) ?? true;
       if (inScope && call.pattern.test(code) && !call.onlyIn.includes(key)) {
@@ -228,6 +297,10 @@ describe("module boundaries", () => {
       const seen = call.onlyIn.some((key) => call.pattern.test(stripComments(sources[key] ?? "")));
       expect(seen, `${call.what} nem található a gazdában: ${call.onlyIn.join(", ")}`).toBe(true);
     }
+    for (const rule of PACKAGE_OWNERS) {
+      const code = stripComments(sources[rule.owner] ?? "");
+      expect(packageViolations("masik", code), `${rule.owner}: nincs csomagimport`).not.toEqual([]);
+    }
   });
 
   it("flags a forbidden call added to a module that does not own it", () => {
@@ -243,7 +316,28 @@ describe("module boundaries", () => {
       ["tarhely/api", "await page.evaluate('document.title');", "az evaluate-nek"],
       ["tarhely/mailbox", "await page.evaluate<string>(`location.href`);", "az evaluate-nek"],
       ["commands/init", 'require.resolve("playwright/cli");', "require.resolve"],
-      ["cli", "if (import.meta.url === process.argv[1]) run();", "import.meta a cli.ts-ben"]
+      ["cli", "if (import.meta.url === process.argv[1]) run();", "import.meta a cli.ts-ben"],
+      ["session", "await chromium.launchPersistentContext('x');", "chromium.launch"],
+      ["session", "await chromium.connectOverCDP('x');", "chromium.launch"],
+      ["commands/list", 'import { chromium } from "playwright";', "a playwright csomagot"],
+      ["session", 'import * as pw from "playwright-core";', "a playwright-core csomagot"],
+      ["session", 'const pw = await import("playwright");', "a playwright csomagot"],
+      ["session", 'const pw = require("playwright");', "a playwright csomagot"],
+      ["commands/list", 'import { Entry } from "@napi-rs/keyring";', "a @napi-rs/keyring"],
+      ["session", 'createRequire(url)("@napi-rs/keyring");', "a @napi-rs/keyring"],
+      ["commands/list", "process.stdout.write(JSON.stringify(rows));", "stdout-írás"],
+      ["tarhely/inbox", "console.log(rows);", "stdout-írás"],
+      ["commands/list", "const { stdout } = process;", "stdout-írás"],
+      ["main", "process.stdout.write(JSON.stringify(rows));", "JSON-kimenet a main.ts-ben"],
+      ["commands/doctor", "const seed = process.env.TARHELY_TOTP_SEED;", "process.env"],
+      ["session", "const { env } = process;", "process.env"],
+      ["session", "const get = fetch;", "fetch aliasolása"],
+      ["tarhely/inbox", "const get = globalThis.fetch;", "fetch aliasolása"],
+      ["session", "const get = window.fetch;", "fetch aliasolása"],
+      ["session", "const get = custom ? fetch : other;", "fetch aliasolása"],
+      ["tarhely/mailbox", "await page.evaluate<() => string>('x');", "az evaluate-nek"],
+      ["commands/init", "require.resolve ('playwright/cli');", "require.resolve"],
+      ["commands/init", "createRequire(url).resolve('playwright/cli');", "require.resolve"]
     ];
     for (const [key, line, what] of cases) {
       const mutated = { ...sources, [key]: `${sources[key]}\n${line}\n` };
@@ -271,10 +365,47 @@ describe("module boundaries", () => {
     }
   });
 
-  it("does not let a `/*` inside a string swallow the code after it", () => {
-    const hidden = 'const accept = "*/*";\nawait page.screenshot();\nconst later = "/* x */";\n';
-    const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${hidden}` };
-    expect(violations(mutated).join("\n")).toContain("screenshot");
+  it("does not let a comment marker inside a literal swallow the code after it", () => {
+    const openers = [
+      'const accept = "*/*";',
+      'const dir = "dir /*";',
+      "const dir = 'dir /*';",
+      "const dir = `dir /*`;",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a minta maga sablonliterál
+      'const nested = `a ${on ? ` /* ${b}` : ""} c`;',
+      'const url = "a //b";',
+      // Idézőjelet vagy `/*`-t tartalmazó reguláris kifejezés.
+      'const quoted = value.replace(/(["\\\\$`])/g, "x"); const dir = `dir /*`;',
+      "const slashes = /[/*]+/; const star = /a\\/*b/;"
+    ];
+    for (const opener of openers) {
+      const hidden = `${opener} await page.screenshot();\n/** vége */\n`;
+      const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${hidden}` };
+      expect(violations(mutated).join("\n"), opener).toContain("screenshot");
+    }
+  });
+
+  it("allows type imports, type positions and names that only appear in text", () => {
+    const lines = [
+      'import type { Page } from "playwright";',
+      'import type { Entry } from "@napi-rs/keyring";',
+      "let probe: typeof fetch;",
+      'const hint = "javítsd a TARHELY_TOTP_SEED env-változót";'
+    ];
+    const mutated = {
+      ...sources,
+      "commands/list": `${lines.join("\n")}\n${sources["commands/list"]}`
+    };
+    expect(violations(mutated)).toEqual([]);
+  });
+
+  it("drops a comment that follows a regular expression with a backtick", () => {
+    // A `src/invocation.ts` alakja: fordított idézőjel a `${…}`-ben álló reguláris kifejezésben.
+    const line =
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a minta maga sablonliterál
+      'const q = `"${value.replace(/(["\\\\$`])/g, "x")}"`;\n/** Lásd `x`. A process.env nem számít. */';
+    const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${line}\n` };
+    expect(violations(mutated)).toEqual([]);
   });
 
   it("ignores forbidden words that only appear in comments", () => {

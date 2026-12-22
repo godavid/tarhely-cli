@@ -145,10 +145,14 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 
 A táblát és a `test/boundaries.test.ts` szabályait együtt kell módosítani. A teszt a forrásszövegen
 őrzi a relatív importok tilalmait, valamint azt, hogy a `loginToKau`, a `.capture(`, a
-`chromium.launch`, a `.route(`, a `screenshot`, az `ariaSnapshot` és a közvetlen `fetch(` csak az
-egyedüli gazdában fordul elő. Tiltja a 6., 8. és 9. csapda mintáit is: string-literál az
-`evaluate`-nek, `require.resolve("playwright/cli")`, és `import.meta` a `cli.ts`-ben. Nem őrzi: a JSON-kimenet és a belépő olvasásának egyedüli gazdáját,
-a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fetch`-hívást.
+böngészőindítás (`chromium.launch…`, `chromium.connect…`), a `.route(`, a `screenshot`, az
+`ariaSnapshot` és a közvetlen `fetch(` csak az egyedüli gazdában fordul elő. Ugyanígy egyedüli
+gazdája van a `playwright` értékimportjának (`browser.ts`; máshol csak `import type`), a
+`@napi-rs/keyring` importjának és a `process.env` olvasásának (`store/credentials.ts`), a
+stdout-írásnak (`report.ts`, és `main.ts` a verzióhoz és a súgóhoz, `JSON.stringify` nélkül) és a
+`fetch` értékként továbbadásának (`commands/doctor.ts`). Tiltja a 6., 8. és 9. csapda mintáit is:
+string-literál az `evaluate`-nek, `resolve("playwright/cli")`, és `import.meta` a `cli.ts`-ben.
+Szöveges ellenőrzés: a véletlen szerződéssértést fogja meg, a szándékos kerülőutat nem.
 
 ## Ismert csapdák (a legdrágább elöl)
 
@@ -280,5 +284,5 @@ trigger-szavak maradnak.
   közvetlenül és szimbolikus linken át (`scripts/smoke-cli.sh`): `--version`, `--help`,
   `--no-extract --help`.
 - A Markdown formáját és tartalmát semmi nem ellenőrzi: a `biome.jsonc` csak a `src/`, a
-  `test/` és a JSON-fájlokat nézi. Titokmintára viszont a gitleaks a Markdownt is átvizsgálja
-  a teljes történetben, ezért valódinak tűnő példa-jelszó vagy -seed a doksiba se kerüljön.
+  `test/`, a `vitest.config.ts` és a JSON-fájlokat nézi. Titokmintára viszont a gitleaks a Markdownt
+  is átvizsgálja a teljes történetben, ezért valódinak tűnő példa-jelszó vagy -seed a doksiba se kerüljön.
