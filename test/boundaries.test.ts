@@ -136,8 +136,12 @@ function matches(pattern: string, target: string): boolean {
 interface CallRule {
   readonly what: string;
   readonly pattern: RegExp;
-  /** Azok a modulok, ahol a minta előfordulhat. */
+  /** Azok a modulok, ahol a minta előfordulhat; üres: tiltott minta. */
   readonly onlyIn: readonly string[];
+  /** Csak ezekben a modulokban vizsgáljuk; hiányzik: mindegyikben. */
+  readonly scope?: readonly string[];
+  /** Tiltott mintánál a helyette használandó megoldás. */
+  readonly instead?: string;
 }
 
 const CALL_RULES: readonly CallRule[] = [
@@ -148,7 +152,27 @@ const CALL_RULES: readonly CallRule[] = [
   { what: "screenshot", pattern: /\bscreenshot\b/, onlyIn: ["report"] },
   { what: "ariaSnapshot", pattern: /\bariaSnapshot\b/, onlyIn: ["report"] },
   // A `doctor` hálózati próbája injektált `fetchImpl`-t hív, nem közvetlen `fetch(`-t.
-  { what: "fetch(", pattern: /\bfetch\s*\(/, onlyIn: ["tarhely/api"] }
+  { what: "fetch(", pattern: /\bfetch\s*\(/, onlyIn: ["tarhely/api"] },
+  // Az AGENTS.md Ismert csapdái (6., 8., 9.): mind élesben tört el egyszer.
+  {
+    what: "string átadása az evaluate-nek",
+    pattern: /\.evaluate\s*(<[^()]*>)?\s*\(\s*["'`]/,
+    onlyIn: [],
+    instead: "valódi függvény (mint a fetchInPage)"
+  },
+  {
+    what: 'require.resolve("playwright/cli")',
+    pattern: /require\.resolve\(\s*["'`]playwright\/cli["'`]/,
+    onlyIn: [],
+    instead: "playwright/package.json mappája + cli.js (playwrightCliPath)"
+  },
+  {
+    what: "import.meta a cli.ts-ben",
+    pattern: /\bimport\.meta\b/,
+    onlyIn: [],
+    scope: ["cli"],
+    instead: "a cli.ts mindig futtat, a logika a main.ts-ben él"
+  }
 ];
 
 /** Az összes szabálysértés olvasható szövegként; üres, ha minden rendben. */
@@ -178,8 +202,13 @@ function violations(sources: Record<string, string>): string[] {
     }
     const code = stripComments(source);
     for (const call of CALL_RULES) {
-      if (call.pattern.test(code) && !call.onlyIn.includes(key)) {
-        found.push(`${key}: ${call.what} csak itt lehet: ${call.onlyIn.join(", ")}`);
+      const inScope = call.scope?.includes(key) ?? true;
+      if (inScope && call.pattern.test(code) && !call.onlyIn.includes(key)) {
+        const hint =
+          call.onlyIn.length > 0
+            ? `csak itt lehet: ${call.onlyIn.join(", ")}`
+            : `tilos, helyette: ${call.instead}`;
+        found.push(`${key}: ${call.what} ${hint}`);
       }
     }
   }
@@ -195,7 +224,7 @@ describe("module boundaries", () => {
   });
 
   it("sees each owner's call, so the scanner is not blind", () => {
-    for (const call of CALL_RULES) {
+    for (const call of CALL_RULES.filter((rule) => rule.onlyIn.length > 0)) {
       const seen = call.onlyIn.some((key) => call.pattern.test(stripComments(sources[key] ?? "")));
       expect(seen, `${call.what} nem található a gazdában: ${call.onlyIn.join(", ")}`).toBe(true);
     }
@@ -210,7 +239,11 @@ describe("module boundaries", () => {
       ["kau/login", "await page.locator('body').ariaSnapshot();", "ariaSnapshot"],
       ["session", "await context.route('**/*', () => {});", ".route("],
       ["tarhely/inbox", "await fetch('/x');", "fetch("],
-      ["browser", "await fetch('/x');", "fetch("]
+      ["browser", "await fetch('/x');", "fetch("],
+      ["tarhely/api", "await page.evaluate('document.title');", "az evaluate-nek"],
+      ["tarhely/mailbox", "await page.evaluate<string>(`location.href`);", "az evaluate-nek"],
+      ["commands/init", 'require.resolve("playwright/cli");', "require.resolve"],
+      ["cli", "if (import.meta.url === process.argv[1]) run();", "import.meta a cli.ts-ben"]
     ];
     for (const [key, line, what] of cases) {
       const mutated = { ...sources, [key]: `${sources[key]}\n${line}\n` };
