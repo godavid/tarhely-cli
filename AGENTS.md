@@ -163,8 +163,9 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
    útvonalat. Helyette: `dirname(require.resolve("playwright/package.json"))` + `cli.js`
    (`playwrightCliPath` a `src/invocation.ts`-ben; az `init` és a Chromium-tanács is ezt hívja).
 10. **Az `erkezesiDatum` helyi időként olvasása.** Miért: nyári időszámításban két órát
-    csúszik, rossz nap kerül a mappanévbe. Helyette: UTC-ben (`apiRow`). A teszt ezt nem
-    fogja meg, mert a CI UTC-ben fut.
+    csúszik, rossz nap kerül a mappanévbe. Helyette: UTC-ben (`apiRow`). A `vitest.config.ts`
+    ezért eltolt zónában (`America/New_York`) futtatja a teszteket, a `test/api.test.ts` DST-esete
+    őrzi.
 
 ## Ha ehhez nyúlsz
 
