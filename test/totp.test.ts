@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { base32Decode, isValidTotpSeed, secondsLeftInWindow, totpCode } from "../src/kau/totp.js";
+import {
+  base32Decode,
+  isDecodableTotpSeed,
+  isValidTotpSeed,
+  secondsLeftInWindow,
+  totpCode
+} from "../src/kau/totp.js";
 
 const RFC_SEED = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
@@ -21,6 +27,13 @@ describe("base32Decode", () => {
   it("ignores trailing padding", () => {
     expect(base32Decode("MY======").toString("utf8")).toBe("f");
   });
+
+  it.each(["MY====== ", "MY======\n", "MY== ====", "MY======-"])(
+    "ignores padding followed or split by a separator (%j)",
+    (seed) => {
+      expect(base32Decode(seed).toString("utf8")).toBe("f");
+    }
+  );
 
   it("throws on invalid character 1", () => {
     expect(() => base32Decode("GEZD1")).toThrow("Érvénytelen base32 karakter a TOTP-seedben: 1");
@@ -51,6 +64,22 @@ describe("totpCode", () => {
   it("pads the code to 6 digits with leading zero", () => {
     expect(totpCode(RFC_SEED, 1111111109)).toHaveLength(6);
   });
+
+  // Az elvárt kódok az RFC 4226 D függelékének 0., 1. és 2. számlálóhoz tartozó értékei.
+  it.each([
+    [29, "755224"],
+    [29.999, "755224"],
+    [30, "287082"],
+    [30.001, "287082"],
+    [59.999, "287082"],
+    [60, "359152"]
+  ])("switches the code exactly at the window boundary (T=%s)", (atSeconds, code) => {
+    expect(totpCode(RFC_SEED, atSeconds)).toBe(code);
+  });
+
+  it("gives the same code for a seed grouped with spaces and dashes", () => {
+    expect(totpCode("gezd gnbv-gy3t qojq-GEZD GNBV-GY3T QOJQ", 30)).toBe("287082");
+  });
 });
 
 describe("secondsLeftInWindow", () => {
@@ -73,6 +102,10 @@ describe("secondsLeftInWindow", () => {
   it("supports custom window step size", () => {
     expect(secondsLeftInWindow(45, 60)).toBe(15);
   });
+
+  it("counts whole seconds for a fractional time", () => {
+    expect(secondsLeftInWindow(22.999)).toBe(8);
+  });
 });
 
 describe("isValidTotpSeed", () => {
@@ -91,4 +124,25 @@ describe("isValidTotpSeed", () => {
   it("returns false for seed containing invalid characters", () => {
     expect(isValidTotpSeed("GEZD1890XYZ")).toBe(false);
   });
+
+  it("accepts a new seed of exactly 10 bytes", () => {
+    expect(isValidTotpSeed("GEZDGNBVGY3TQOJQ")).toBe(true);
+  });
+
+  it("rejects a new seed of 9 bytes", () => {
+    expect(isValidTotpSeed("GEZDGNBVGY3TQOJ")).toBe(false);
+  });
+});
+
+describe("isDecodableTotpSeed", () => {
+  it("accepts a short seed that already works from env", () => {
+    expect(isDecodableTotpSeed("GEZDGNBV")).toBe(true);
+  });
+
+  it.each(["", "   ", " - - ", "======", "A", "GEZD1", "GE=ZD"])(
+    "rejects an empty or malformed seed (%j)",
+    (seed) => {
+      expect(isDecodableTotpSeed(seed)).toBe(false);
+    }
+  );
 });
