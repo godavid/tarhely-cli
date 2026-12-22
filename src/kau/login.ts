@@ -322,7 +322,7 @@ function pageLocation(page: Page): string {
 }
 
 // A Playwright hívásnaplójából az első sor mellé az OKOT is kiemeljük
-// („intercepts pointer events", „not visible"…): ez különbözteti meg a portál
+// („intercepts pointer events", „element is inert"…): ez különbözteti meg a portál
 // átalakulását a hálózati lassúságtól.
 function message(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -334,7 +334,7 @@ function message(error: unknown): string {
     .map((line) => line.trim());
   const first = lines[0] ?? error.message;
   const reason = lines.find((line) =>
-    /intercepts pointer events|not visible|not enabled|not attached|hidden/.test(line)
+    /intercepts pointer events|is inert|not visible|not enabled|not attached|hidden/.test(line)
   );
   return withoutQueries(
     reason && reason !== first ? `${first} ${reason.replace(/^-\s*/, "")}` : first
