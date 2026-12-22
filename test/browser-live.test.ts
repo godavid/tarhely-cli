@@ -17,7 +17,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   ALLOWED_HOSTS,
   hostResolverRules,
@@ -27,7 +27,8 @@ import {
 
 const NO_LNA = "--disable-features=LocalNetworkAccessChecks";
 // Egy rendszer-proxy a valódi portálnevet maga oldaná fel, a helyi `MAP` szabálytól függetlenül.
-const NO_PROXY = "--no-proxy-server";
+// A `--no-proxy-server` nem elég: a Playwright headless binárisa (`chromium-headless-shell`) nem ismeri.
+const NO_PROXY = "--proxy-server=direct://";
 
 const WORKER = `
   const target = new URL(new URL(self.location.href).searchParams.get("t"));
@@ -81,27 +82,34 @@ async function startListener(): Promise<Listener> {
   return listener;
 }
 
+/** Futásonként generált, egynapos, önaláírt tanúsítvány; a fájljai hibánál sem maradnak meg. */
+function createCertificate(): { key: Buffer; cert: Buffer } {
+  const dir = mkdtempSync(join(tmpdir(), "tarhely-cli-tls-"));
+  const keyPath = join(dir, "key.pem");
+  const certPath = join(dir, "cert.pem");
+  try {
+    execFileSync(
+      "openssl",
+      [
+        ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1"],
+        ...["-subj", "/CN=localhost", "-keyout", keyPath, "-out", certPath]
+      ],
+      { stdio: "ignore" }
+    );
+    return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /**
- * Az engedélyezett hostok helyi megfelelője: HTTPS, futásonként generált, egynapos tanúsítvánnyal.
+ * Az engedélyezett hostok helyi megfelelője, HTTPS-sel.
  * A `/redirect?to=…` átirányít, a `/sw.js?t=…` olyan Service Workert ad, amely lekéri a `t` célt,
  * majd a `/sw-ran` útvonallal jelzi, hogy lefutott.
  */
 function startAllowedServer(): Promise<Listener> {
-  const dir = mkdtempSync(join(tmpdir(), "tarhely-cli-tls-"));
-  const keyPath = join(dir, "key.pem");
-  const certPath = join(dir, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1"],
-      ...["-subj", "/CN=localhost", "-keyout", keyPath, "-out", certPath]
-    ],
-    { stdio: "ignore" }
-  );
-  const tls = { key: readFileSync(keyPath), cert: readFileSync(certPath) };
-  rmSync(dir, { recursive: true, force: true });
   const hits: string[] = [];
-  const server = createTlsServer(tls, (request, response) => {
+  const server = createTlsServer(createCertificate(), (request, response) => {
     const url = new URL(request.url ?? "/", "https://localhost");
     hits.push(`HTTP ${url.pathname}`);
     if (url.pathname === "/redirect") {
@@ -196,10 +204,7 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
 
   beforeAll(async () => {
     allowed = await startAllowedServer();
-  });
-
-  afterAll(async () => {
-    await allowed.stop();
+    return () => allowed.stop();
   });
 
   afterEach(() => {
