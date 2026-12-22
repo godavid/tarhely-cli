@@ -90,7 +90,10 @@ describe("extractZip", () => {
         ["A", "a"],
         ["a/b", "a\\b"],
         ["a/./b", "a/b"],
-        ["é", "e\u0301"]
+        ["é", "e\u0301"],
+        ["ß.txt", "ss.txt"],
+        ["\u1e9e.txt", "ss.txt"],
+        ["\u03c2", "\u03c3"]
       ] as const
     ).flatMap<[string, string]>(([a, b]) => [
       [a, b],
@@ -171,6 +174,26 @@ describe("extractZip", () => {
       const zip = Buffer.from(zipSync({ "irat.pdf": Buffer.from("tartalom") }, { level: 0 }));
       const oversized = declareUncompressedSize(zip, 201 * 1024 * 1024);
       expect(() => extractZip(oversized, tmpDir)).toThrow(
+        "A zip kibontott mérete meghaladja a 200 MB-os korlátot."
+      );
+      expect(fs.readdirSync(tmpDir)).toEqual([]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("counts the copied bytes of a stored entry that declares a smaller size", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
+    try {
+      const zip = Buffer.from(
+        zipSync({ "a.txt": new Uint8Array(1), "b.txt": new Uint8Array(100) }, { level: 0 })
+      );
+      const patched = declareUncompressedSize(zip, 200 * 1024 * 1024 - 10);
+      const signature = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+      const second = patched.indexOf(signature, patched.indexOf(signature) + 1);
+      expect(second).toBeGreaterThanOrEqual(0);
+      patched.writeUInt32LE(0, second + 24);
+      expect(() => extractZip(patched, tmpDir)).toThrow(
         "A zip kibontott mérete meghaladja a 200 MB-os korlátot."
       );
       expect(fs.readdirSync(tmpDir)).toEqual([]);

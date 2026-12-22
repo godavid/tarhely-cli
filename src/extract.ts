@@ -31,13 +31,25 @@ export function isSafeEntryPath(name: string): boolean {
 }
 
 /**
+ * Az ütközésvizsgálat kulcsa: két név, amelyet a macOS vagy a Windows egy fájlnak
+ * vehet, azonos kulcsot kap. A sima kisbetűsítés ehhez kevés (`ß` = `ss`, `ς` = `σ`),
+ * a kisbetű-nagybetű-kisbetű kör a `ẞ`-t is ide hozza. A kulcs szigorúbb lehet a
+ * fájlrendszernél: ilyenkor a kibontás hibával áll meg, nem ír felül.
+ */
+function collisionKey(path: string): string {
+  return path.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
+}
+
+/**
  * Kibontja a zipet a célmappába, és visszaadja a kiírt fájlok relatív útjait.
  * Könyvtár-bejegyzést kihagy; gyanús nevű bejegyzésnél az egész kibontás
  * hibával áll meg, nem csak az adott fájl marad ki.
  */
 export function extractZip(bytes: Buffer, targetDir: string): string[] {
-  // A szűrő a kibontás ELŐTT fut, a központi jegyzék `originalSize` mezőjéből:
+  // A szűrő a kibontás ELŐTT fut, a központi jegyzék méretmezőiből:
   // egy apró, erősen tömörített zip így nem tudja kimeríteni a memóriát.
+  // Tárolt (method 0) bejegyzésnél az fflate `size` bájtot másol, bármit is mond az
+  // `originalSize`, ezért a korlát a nagyobbikat számolja.
   // A lemezre írás csak a teljes szűrés után történik, így ha valamelyik
   // korlát hibát dob, semmi nem kerül a célmappába.
   let total = 0;
@@ -55,13 +67,11 @@ export function extractZip(bytes: Buffer, targetDir: string): string[] {
       if (!isSafeEntryPath(info.name)) {
         throw new Error(`Gyanús útvonal a zipben, a kibontás leáll: ${info.name}`);
       }
-      total += info.originalSize;
+      total += Math.max(info.size, info.originalSize);
       if (total > MAX_TOTAL_BYTES) {
         throw new Error("A zip kibontott mérete meghaladja a 200 MB-os korlátot.");
       }
-      normalizedPaths.push(
-        posix.normalize(info.name.replace(/\\/g, "/")).normalize("NFC").toLowerCase()
-      );
+      normalizedPaths.push(collisionKey(posix.normalize(info.name.replace(/\\/g, "/"))));
       return true;
     }
   });
