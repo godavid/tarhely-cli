@@ -28,6 +28,13 @@ describe("base32Decode", () => {
     expect(base32Decode("MY======").toString("utf8")).toBe("f");
   });
 
+  it.each(["MY====== ", "MY======\n", "MY== ====", "MY======-"])(
+    "ignores padding followed or split by a separator (%j)",
+    (seed) => {
+      expect(base32Decode(seed).toString("utf8")).toBe("f");
+    }
+  );
+
   it("throws on invalid character 1", () => {
     expect(() => base32Decode("GEZD1")).toThrow("Érvénytelen base32 karakter a TOTP-seedben: 1");
   });
