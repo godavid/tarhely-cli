@@ -23,8 +23,9 @@ leveleinek letöltése, csak olvasó módban.
    kivéve `src/main.ts` → `test/cli.test.ts` és `src/store/index.ts` →
    `test/index-store.test.ts`. Saját teszt nélkül: `src/cli.ts`, `src/errors.ts`,
    `src/prompt.ts` és a `doctor`-on kívüli
-   `src/commands/*`. A `test/session.test.ts` a `selectMailboxes`-t és a `withSession`
-   diagnosztikai ágát (mikor készül kép) nézi, a többi `withSession`-útvonalat nem; a `src/tarhely/mailbox.ts`-ből a `test/inbox.test.ts` csak az
+   `src/commands/*`. A `test/session.test.ts` a `selectMailboxes`-t, a `withSession`
+   diagnosztikai ágát (mikor készül kép) és a belépési hiba tanácsát (env-belépő, hálózati hiba)
+   nézi, a többi `withSession`-útvonalat nem; a `src/tarhely/mailbox.ts`-ből a `test/inbox.test.ts` csak az
    egypostafiókos utat járja be.
    Ezeknél a zöld fókuszált futás nem bizonyíték.
 
@@ -48,7 +49,8 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   futtasd magadtól: az alap a szintetikus teszt (`test/`). Élő próba csak kifejezett kérésre,
   `--max`-szal és repón kívüli `--out` mappával. A `forget` törli a tárolt belépőt: az is csak
   kérésre. A `doctor` és a `--help` belépés nélkül fut, ezek szabadok.
-- **Fejlesztéshez**: Node >= 22.12 kell (vite 8, vitest 5; a futásidőhöz >= 20.16 elég, a CI Node 22-n fut), `pnpm install --frozen-lockfile`. Helyben fókuszáltan ellenőrizz:
+- **Fejlesztéshez**: Node >= 22.12 kell (vite 8, vitest 5; a futásidőhöz >= 20.16 elég; a CI `check`
+  jobja Node 22-n fut, a `smoke` job a buildelt CLI-t 22.4.0-n és 20.16.0-n is elindítja), `pnpm install --frozen-lockfile`. Helyben fókuszáltan ellenőrizz:
   `pnpm exec vitest run test/<fájlnév>.test.ts`, `pnpm exec biome check <fájl>`, típushibára
   az editor (LSP) diagnosztikája; a CLI-t `pnpm build` után `node dist/cli.js --help`-pel
   próbáld. A teljes kör a CI-ban fut (lásd Landolás és CI). A forrás `src/`, a tesztek `test/`.
@@ -64,10 +66,21 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   `*.kau.gov.hu`, `idp.gov.hu`, `tarhely.gov.hu`, `*.tarhely.gov.hu` (`src/browser.ts`):
   a záró réteg a Chromium névfeloldója (`--host-resolver-rules`, `hostResolverRules()`: a
   listán kívüli host `~NOTFOUND`, így worker, Service Worker, WebSocket és átirányítás sem éri
-  el; a WebRTC UDP-jét a `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` zárja). Mellette a `context.route` a kéréseket, a `context.routeWebSocket` a WebSocketet szűri,
-  és `serviceWorkers: "block"` tiltja a Service Workert; ezek a Playwright-szűrők egy
-  engedélyezett originen futó scriptből megkerülhetők, a névfeloldás nem
-  (`test/browser-live.test.ts`, élő Chromiummal). Ez nem a teljes `*.gov.hu`, és az `idp.gov.hu` aldomainjei sincsenek
+  el; a WebRTC UDP-jét nem ez, hanem a `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
+  zárja). Mellette a `context.route` a kéréseket, a `context.routeWebSocket` a WebSocketet szűri,
+  és `serviceWorkers: "block"` tiltja a Service Workert; ezek a Playwright-szűrők nem teljesek: az
+  átirányítás célját a `context.route` nem látja, a Service Worker tiltása a prototípus
+  `register` metódusával megkerülhető, a munkaszál WebSocketje nem megy a `routeWebSocket`-en.
+  Ezekben az esetekben a névfeloldás zár. A `test/browser-live.test.ts` élő Chromiummal,
+  loopback szerverekkel próbálja az engedélyezett és tiltott célt, az átirányítást, a dedikált
+  workert, a Service Workert, a WebRTC UDP-t, a címmel megadott HTTP-proxyt és a szabály
+  illeszkedését; a CI `check` jobja külön lépésben, `REQUIRE_CHROMIUM=1` mellett futtatja.
+  Két ismert korlát: (1) a címmel megadott proxyt a szabály elzárja, tehát proxy mögött a belépés
+  nem működik; (2) az engedélyezett WebSocket a Playwright `connectToServer` közvetítésén megy
+  (1.63-ban a `bufferedAmount` mindig 0, és a Blob a sorban utána küldött szöveg mögé kerülhet);
+  hogy a portál használ-e WebSocketet, nem ismert. Nem ellenőrzött a szabály mellett: a
+  DNS-over-HTTPS beállítás, a hiányos tanúsítványlánc AIA-letöltése, a rendszerbeállításból vagy
+  PAC-fájlból kapott proxy. Ez nem a teljes `*.gov.hu`, és az `idp.gov.hu` aldomainjei sincsenek
   benne. A listát a `test/browser.test.ts` rögzíti; bővítése emberi döntés. Böngészőn kívül
   csak a `doctor` hálózati próbája (`TARHELY_URL`) és az `init` Chromium-letöltése megy ki.
 - **Csak olvasás**: a portál REST-hívásai a `src/tarhely/api.ts`-ben vannak:
@@ -260,8 +273,8 @@ trigger-szavak maradnak.
   utótaggal. A `main`-re közvetlenül ne pusholj.
 - CI (`.github/workflows/ci.yml`, `check` job, minden PR-en és a `main`-re pusholáskor):
   `pnpm install --frozen-lockfile` → `pnpm lint` → `pnpm typecheck` → `pnpm test` →
-  `pnpm build` → `node scripts/check-pack.mjs` (a csomag tartalma) → gitleaks a teljes
-  git-történeten. Titok a történetben is bukást okoz, és
+  Chromium telepítése és az élő böngésző-próba (`test/browser-live.test.ts`) → `pnpm build` →
+  `node scripts/check-pack.mjs` (a csomag tartalma) → gitleaks a teljes git-történeten. Titok a történetben is bukást okoz, és
   törlés után is ott marad (publikus repó).
 - A `smoke` job a `check` után a buildelt CLI-t Node 22-n, 22.4.0-n és 20.16.0-n futtatja,
   közvetlenül és szimbolikus linken át (`scripts/smoke-cli.sh`): `--version`, `--help`,

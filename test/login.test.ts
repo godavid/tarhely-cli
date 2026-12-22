@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import type { Page } from "playwright";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EXIT_CODES, type TarhelyError } from "../src/errors.js";
+import { EXIT_CODES, type TarhelyError, withNetworkHint } from "../src/errors.js";
 import { fillSecret, loginToKau } from "../src/kau/login.js";
 import { createReporter } from "../src/report.js";
 
@@ -287,6 +287,14 @@ describe("loginToKau", () => {
     const output = JSON.stringify([error.message, steps]);
     expect(output).toContain("https://kau.gov.hu/proxy/login");
     expect(output).not.toContain("pelda-lekerdezes");
+  });
+
+  it("keeps the network error code in the thrown error, so the proxy hint still applies", async () => {
+    const { page } = fakePage({
+      gotoError: `page.goto: net::ERR_PROXY_CONNECTION_FAILED at ${TARGET}/\nCall log:\n  - navigating to "${TARGET}/"`
+    });
+    const error = withNetworkHint(await failureOf(login(page).done));
+    expect((error as TarhelyError).hint).toContain("csak proxyn át");
   });
 
   it("logs the reached page without its query", async () => {
