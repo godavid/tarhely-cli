@@ -184,7 +184,7 @@ jelenik meg, 1-es kóddal.
 | 2 | nincs (vagy hiányos) belépő | `npx tarhely-cli init`; ha a hiba a `TARHELY_*` változókat említi, előbb azokat javítsd: mindhárom változó együtt kell |
 | 3 | belépés sikertelen | rossz felhasználónév, jelszó vagy seed (a nem base32 seedet a CLI a portál megszólítása előtt jelzi, a `doctor` is): `init` újra; env-belépőnél az env-változót javítsd, mert az megelőzi a kulcstartót; pontatlan gép-óra is okozhatja |
 | 4 | a portál megváltozott | ha a hiba szerint a KAÜ-választó nem töltött be, próbáld újra később; egyébként a portál felülete átalakult: [nyiss issue-t](https://github.com/godavid/tarhely-cli/issues) a hibaüzenettel és a lépések nevével; a postafiók- és cégnevet, törzsszámot, érkeztetési számot és levélleírást előtte takard ki. Ha `--debug-dir ~/tarhely-debug`-gal képet is készítesz, az csak neked szól: a képernyőkép és az `.aria.yaml` a belépés utáni lapot mutatja (feladók, tárgyak, cégnevek), ezért nyilvános issue-ba kitakarás nélkül ne tedd fel. A `--debug-dir` git-munkafán belüli, nem ignorált mappába nem ír. Adj meg egy új mappát vagy egy saját, csak számodra hozzáférhető mappát (`0700`). macOS-en a hozzáférési listán (ACL) se legyen engedélyező bejegyzés. Ha a CLI ezt nem tudja ellenőrizni (például Windowson), vagy másnak is van hozzáférése, figyelmeztet és kihagyja a mentést. A mappa jogosultságait nem módosítja |
-| 5 | részleges letöltés | néhány levél nem jött le; futtasd újra. Ha a hiba zip-korlátot (2000 bejegyzés, 200 MB kibontva) vagy gyanús, illetve ütköző zip-útvonalat említ, az újrafuttatás nem segít: töltsd le `--no-extract`-tal, kibontás nélkül |
+| 5 | részleges letöltés | néhány levél nem jött le; futtasd újra. Ha a hiba zip-korlátot (2000 bejegyzés, 200 MB kibontva) vagy gyanús, illetve ütköző zip-útvonalat vagy sérült, hamis méretű zip-bejegyzést említ, az újrafuttatás nem segít: töltsd le `--no-extract`-tal, kibontás nélkül |
 
 `--headed` kapcsolóval látható böngészőben fut, így magad is végignézheted, mit csinál.
 
@@ -203,7 +203,8 @@ támogatási vállalás; issue-t és pull requestet szívesen fogadok. A kód MI
 
 Fejlesztéshez: `pnpm install --frozen-lockfile`. A CI ezután sorban a `pnpm lint`,
 `pnpm typecheck`, `pnpm test` parancsot, az élő böngésző-próbát (Chromiummal, csak helyi
-szerverek ellen) és a `pnpm build` parancsot futtatja.
+szerverek ellen) és a `pnpm build` parancsot futtatja. Az élő próbához a Chromium mellett
+`openssl` is kell a `PATH`-on.
 Agenteknek szóló megjegyzések: `AGENTS.md`.
 
 ---

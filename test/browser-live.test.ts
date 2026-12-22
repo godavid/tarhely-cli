@@ -389,12 +389,12 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
     try {
       await session.page.goto("https://tarhely.gov.hu/");
       await session.page.evaluate(() => {
-        void navigator.serviceWorker.register("/sw.js");
+        // Saját útvonal: a lenti, tiltás nélküli regisztráció kérésétől megkülönböztethető.
+        void navigator.serviceWorker.register("/sw-plain.js");
       });
       // A Playwright 1.66.1 tiltása a prototípus metódusát is lefedi (1.63.0-ban az megkerülte).
-      await registerServiceWorker(session.page, "/sw.js");
+      await registerServiceWorker(session.page, "/sw-plain.js");
       await session.page.waitForTimeout(1000);
-      expect(allowed.hits).not.toContain("HTTP /sw.js");
       // Ugyanaz a böngésző, tiltás és `context.route` nélkül: a worker elindul.
       const context = await session.browser.newContext();
       const page = await context.newPage();
@@ -402,6 +402,8 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       const target = encodeURIComponent(`http://127.0.0.1:${listener.port}/from-sw`);
       await registerServiceWorker(page, `/sw.js?t=${target}`);
       await vi.waitFor(() => expect(allowed.hits).toContain("HTTP /sw-ran"), { timeout: 10_000 });
+      // A teszt végén nézzük, így a késve érkező sima regisztráció is elbuktatja.
+      expect(allowed.hits).not.toContain("HTTP /sw-plain.js");
       expect(listener.hits).toEqual([]);
     } finally {
       await session.close();

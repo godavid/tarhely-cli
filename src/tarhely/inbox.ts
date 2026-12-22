@@ -139,7 +139,7 @@ export async function downloadNewLetters(
 }
 
 // A levélmappában a CLI saját fix nevű elemei: a portál adta fájlnév nem foglalhatja el őket
-// (a fájlrendszer névegyezése szerint, `collisionKey`: a macOS a `meta.jſon`-t is ide veszi). A záró
+// (a fájlrendszer névegyezése szerint, `collisionKey`: a macOS a `meta.jſon`-t is ide veszi; a kulcs a `kıbontva`-t is ide hozza, ez szándékos szigor). A záró
 // pontot és szóközt a Windows elhagyja a névből, ezért az összevetés sem számolja.
 const RESERVED_NAMES: ReadonlySet<string> = new Set(["meta.json", "kibontva"]);
 

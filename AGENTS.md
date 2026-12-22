@@ -76,6 +76,8 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   loopback szerverekkel próbálja az engedélyezett és tiltott célt, az átirányítást, a dedikált
   workert, a Service Workert, a WebRTC UDP-t, a címmel megadott HTTP-proxyt és a szabály
   illeszkedését; a CI `check` jobja külön lépésben, `REQUIRE_CHROMIUM=1` mellett futtatja.
+  A próbához a Chromium mellett `openssl` kell a `PATH`-on (a helyi HTTPS-szerver
+  tanúsítványát ez generálja).
   Két ismert korlát: (1) a címmel megadott proxyt a szabály elzárja, tehát proxy mögött a belépés
   nem működik; (2) az engedélyezett WebSocket a Playwright `connectToServer` közvetítésén megy
   (a `bufferedAmount` mindig 0, és a Blob a sorban utána küldött szöveg mögé kerülhet: az
@@ -123,8 +125,8 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
 - **Postafiók-elszigetelés**: minden API-hívás `address-id` fejléce egyezik a kért
   postafiókéval; eltérésnél 4-es kód, mert más postafiók iratai jönnének (`apiHeaders`,
   `src/tarhely/api.ts`; `test/api.test.ts`).
-- **Zip**: kilépő, abszolút vagy ütköző fájlútvonalnál, 2000-nél több bejegyzésnél vagy 200 MB fölötti
-  kibontott méretnél a kibontás leáll (`src/extract.ts`). A `test/extract.test.ts` az
+- **Zip**: kilépő, abszolút vagy ütköző fájlútvonalnál, 2000-nél több bejegyzésnél, 200 MB fölötti
+  kibontott méretnél vagy CRC-eltérő bejegyzésnél a kibontás leáll (`src/extract.ts`). A `test/extract.test.ts` az
   kiírás előtti útvonal- és ütközésvizsgálatot, valamint a 2000-es és a 200 MB-os korlátot őrzi.
 
 ## Kódtérkép
