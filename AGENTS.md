@@ -22,7 +22,7 @@ leveleinek letöltése, csak olvasó módban.
 3. A módosított forrásfájl fejléc-kommentje (ha van) és a tesztje: `test/<fájlnév>.test.ts`,
    kivéve `src/main.ts` → `test/cli.test.ts` és `src/store/index.ts` →
    `test/index-store.test.ts`. Saját teszt nélkül: `src/cli.ts`, `src/errors.ts`,
-   `src/prompt.ts`, `src/kau/login.ts` és a `doctor`-on kívüli
+   `src/prompt.ts` és a `doctor`-on kívüli
    `src/commands/*`. A `test/session.test.ts` a `selectMailboxes`-t és a `withSession`
    diagnosztikai ágát (mikor készül kép) nézi, a többi `withSession`-útvonalat nem; a `src/tarhely/mailbox.ts`-ből a `test/inbox.test.ts` csak az
    egypostafiókos utat járja be.
@@ -91,8 +91,8 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   többit; a `test/api.test.ts` őrzi, a lista bővítése emberi döntés.
 - **Diagnosztika**: képernyőkép és aria-snapshot csak a `withSession` hibaágán
   (`src/session.ts`), a `reporter.capture`-rel (`src/report.ts`), `--debug-dir` mellett. Két
-  eset ad képet: a titkok előtti, `capturable = true` hiba (`src/kau/login.ts`, a KAÜ-gomb
-  lépése) és a sikeres belépés utáni hiba. A titkok begépelése és a sikeres belépés között
+  eset ad képet: a titkok előtti, `capturable = true` hiba (`src/kau/login.ts`, a KAÜ-választó
+  és a KAÜ-gomb lépése) és a sikeres belépés utáni hiba. A titkok begépelése és a sikeres belépés között
   soha. A belépés utáni kép és `.aria.yaml` a postafiók leveleit mutathatja: a capture előtt
   az `assertOutDirNotCommittable` őrzi a `--debug-dir` mappát (git-munkafán belüli, nem
   ignorált mappába nem ír), az új mappa `0700`, a fájlok `0600` joggal jönnek létre.
@@ -104,6 +104,10 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   kitakarva kerülhet. A
   `test/boundaries.test.ts` azt őrzi, hogy a `screenshot` és az `ariaSnapshot` csak a
   `report.ts`-ben, a `capture`-hívás csak a `session.ts`-ben él.
+- **Belépési újrapróba**: csak a belépőűrlapig vezető út ismételhető (üres lap, 503,
+  hálózati hiba), összesen legfeljebb 3 lapnyitással, és a 90 másodperces korlát után új
+  kísérlet nem indul. Felhasználónév, jelszó vagy kód kitöltése után nincs ismétlés, mert az
+  ismételt belépés zárolhatja a fiókot (`src/kau/login.ts`, `test/login.test.ts`).
 - **Belépő**: csak a rendszer-kulcstartóban (service `tarhely-cli`, account `default`) vagy
   env-ben (`TARHELY_USERNAME`, `TARHELY_PASSWORD`, `TARHELY_TOTP_SEED`: mind a három vagy
   egyik sem, különben 2-es kód); fájlba vagy parancssori argumentumba soha
