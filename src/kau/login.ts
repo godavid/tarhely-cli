@@ -202,9 +202,7 @@ async function openLoginForm(page: Page, targetUrl: string, step: StepFn): Promi
     await page.waitForSelector("#name", { timeout: 30_000 });
   } catch (error) {
     throw beforeSecrets(
-      portalChangedError(
-        `nem található az „${KAU_BUTTON_LABEL}" belépési út (${message(error)})`
-      )
+      portalChangedError(`nem található az „${KAU_BUTTON_LABEL}" belépési út (${message(error)})`)
     );
   }
 }
@@ -226,7 +224,11 @@ async function openLoginFormWithRetry(page: Page, targetUrl: string, step: StepF
       if (Date.now() - startedAt > LOGIN_FORM_RETRY_BUDGET_MS) {
         throw error;
       }
-      step("kau-ujraproba", false, `${attempt}. kísérlet: ${message(error)} (${pageLocation(page)})`);
+      step(
+        "kau-ujraproba",
+        false,
+        `${attempt}. kísérlet: ${message(error)} (${pageLocation(page)})`
+      );
     }
   }
 }

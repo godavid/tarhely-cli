@@ -233,11 +233,14 @@ describe("loginToKau", () => {
   it.each([
     [83_000, 1],
     [81_000, 2]
-  ])("checks the time limit after the pause: a %i ms load allows %i openings", async (gotoMs, opened) => {
-    const { page, gotos } = fakePage({ blankLoads: Number.POSITIVE_INFINITY, gotoMs });
-    await failureOf(login(page).done);
-    expect(gotos).toHaveLength(opened);
-  });
+  ])(
+    "checks the time limit after the pause: a %i ms load allows %i openings",
+    async (gotoMs, opened) => {
+      const { page, gotos } = fakePage({ blankLoads: Number.POSITIVE_INFINITY, gotoMs });
+      await failureOf(login(page).done);
+      expect(gotos).toHaveLength(opened);
+    }
+  );
 
   it("keeps URL queries out of the retry log and the thrown error", async () => {
     const { page } = fakePage({
