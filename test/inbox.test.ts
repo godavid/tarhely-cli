@@ -13,6 +13,7 @@ import {
   type DownloadResult,
   downloadNewLetters,
   type ListOptions,
+  letterFileName,
   listLetters
 } from "../src/tarhely/inbox.js";
 
@@ -457,7 +458,7 @@ describe("downloadNewLetters", () => {
     expect(fs.readFileSync(path.join(noExtractDir, "csomag.zip"))).toEqual(zipBytes);
   });
 
-  it.each(["meta.json", "Meta.JSON", "kibontva"])(
+  it.each(["meta.json", "Meta.JSON", "kibontva", "Meta.JSON.", "kibontva.."])(
     "keeps a portal file named %s from colliding with the CLI's own entries",
     async (portalName) => {
       const outDir = tempOutDir();
@@ -482,6 +483,42 @@ describe("downloadNewLetters", () => {
       expect(readIndex(outDir)[0]?.file).toBe(`irat-${portalName}`);
     }
   );
+
+  it.each(["level.pdf", "level.pdf.", "meta.json.pdf", "irat-kibontva"])(
+    "leaves the ordinary file name %s unchanged",
+    (name) => {
+      expect(letterFileName(name)).toBe(name);
+    }
+  );
+
+  it("counts only successful downloads toward max, so a failed extraction does not use it up", async () => {
+    const outDir = tempOutDir();
+    const unsafeZip = Buffer.from(zipSync({ "../kilepo.txt": Buffer.from("x") }));
+    const harness = createHarness(
+      [
+        rawRow({ eid: EID_0101, receivedAtMs: Date.UTC(2026, 0, 1, 10) }),
+        rawRow({ eid: EID_0103, receivedAtMs: Date.UTC(2026, 0, 3, 12) }),
+        rawRow({ eid: EID_0105, receivedAtMs: Date.UTC(2026, 0, 5, 12) })
+      ],
+      {
+        [EID_0101]: { fajlNev: "csomag.zip" },
+        [EID_0103]: { fajlNev: "level-3.pdf" }
+      },
+      {
+        [EID_0101]: unsafeZip,
+        [EID_0103]: Buffer.from("pdf-tartalom-3")
+      }
+    );
+
+    const result = await runDownload(harness, outDir, { max: 1, extract: true });
+    expect(result).toMatchObject({ downloaded: 1, failed: 1, skippedByLimit: 1 });
+    expect(result.failures[0]?.eid).toBe(EID_0101);
+    // A hibás levél zipje is lejött, tehát a lemezre a max-nál több levél került.
+    expect(fs.existsSync(path.join(letterDir(outDir, EID_0101, "2026-01-01"), "csomag.zip"))).toBe(
+      true
+    );
+    expect(readIndex(outDir).map((entry) => entry.eid)).toEqual([EID_0103]);
+  });
 
   it("never extracts a non-zip attachment even when extract is enabled", async () => {
     const outDir = tempOutDir();
