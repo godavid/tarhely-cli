@@ -202,6 +202,19 @@ describe("extractZip", () => {
     }
   });
 
+  it("rejects a deflated entry that declares a smaller size and writes no truncated file", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
+    try {
+      const zip = Buffer.from(zipSync({ "a.txt": new Uint8Array(500).fill(65) }));
+      expect(() => extractZip(declareUncompressedSize(zip, 7), tmpDir)).toThrow(
+        "A zip bejegyzése sérült vagy hamis méretű, a kibontás leáll: a.txt"
+      );
+      expect(fs.readdirSync(tmpDir)).toEqual([]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects a deflated entry that declares an impossible compression ratio and writes no files", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
     try {

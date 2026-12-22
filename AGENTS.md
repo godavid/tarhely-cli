@@ -75,6 +75,8 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   loopback szerverekkel próbálja az engedélyezett és tiltott célt, az átirányítást, a dedikált
   workert, a Service Workert, a WebRTC UDP-t, a címmel megadott HTTP-proxyt és a szabály
   illeszkedését; a CI `check` jobja külön lépésben, `REQUIRE_CHROMIUM=1` mellett futtatja.
+  A próbához a Chromium mellett `openssl` kell a `PATH`-on (a helyi HTTPS-szerver
+  tanúsítványát ez generálja).
   Két ismert korlát: (1) a címmel megadott proxyt a szabály elzárja, tehát proxy mögött a belépés
   nem működik; (2) az engedélyezett WebSocket a Playwright `connectToServer` közvetítésén megy
   (1.63-ban a `bufferedAmount` mindig 0, és a Blob a sorban utána küldött szöveg mögé kerülhet);

@@ -484,6 +484,11 @@ describe("downloadNewLetters", () => {
     }
   );
 
+  // A kulcs a fájlrendszernél szigorúbb lehet: ilyenkor a név előtagot kap, adat nem vész el.
+  it("prefixes a dotless-i look-alike of a reserved name (deliberately stricter than macOS)", () => {
+    expect(letterFileName("k\u0131bontva")).toBe("irat-k\u0131bontva");
+  });
+
   it.each(["level.pdf", "level.pdf.", "meta.json.pdf", "irat-kibontva"])(
     "leaves the ordinary file name %s unchanged",
     (name) => {

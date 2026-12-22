@@ -389,14 +389,16 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
     try {
       await session.page.goto("https://tarhely.gov.hu/");
       await session.page.evaluate(() => {
-        void navigator.serviceWorker.register("/sw.js");
+        // Saját útvonal: a lenti, második regisztráció kérésétől megkülönböztethető.
+        void navigator.serviceWorker.register("/sw-plain.js");
       });
       await session.page.waitForTimeout(1000);
-      expect(allowed.hits).not.toContain("HTTP /sw.js");
       // A prototípus metódusa a Playwright tiltását megkerüli: a worker elindul.
       const target = encodeURIComponent(`http://127.0.0.1:${listener.port}/from-sw`);
       await registerServiceWorker(session.page, `/sw.js?t=${target}`);
       await vi.waitFor(() => expect(allowed.hits).toContain("HTTP /sw-ran"), { timeout: 10_000 });
+      // A teszt végén nézzük, így a késve érkező sima regisztráció is elbuktatja.
+      expect(allowed.hits).not.toContain("HTTP /sw-plain.js");
       expect(listener.hits).toEqual([]);
     } finally {
       await session.close();

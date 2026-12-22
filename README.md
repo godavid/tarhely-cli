@@ -203,7 +203,8 @@ támogatási vállalás; issue-t és pull requestet szívesen fogadok. A kód MI
 
 Fejlesztéshez: `pnpm install --frozen-lockfile`. A CI ezután sorban a `pnpm lint`,
 `pnpm typecheck`, `pnpm test` parancsot, az élő böngésző-próbát (Chromiummal, csak helyi
-szerverek ellen) és a `pnpm build` parancsot futtatja.
+szerverek ellen) és a `pnpm build` parancsot futtatja. Az élő próbához a Chromium mellett
+`openssl` is kell a `PATH`-on.
 Agenteknek szóló megjegyzések: `AGENTS.md`.
 
 ---
