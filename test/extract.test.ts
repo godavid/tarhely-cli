@@ -230,6 +230,29 @@ describe("extractZip", () => {
     }
   });
 
+  it("reads a zip64 end record that runs past the end of the file, as fflate does", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
+    try {
+      const zip = Buffer.from(zipSync({ "a.txt": new Uint8Array([1, 2, 3]) }));
+      const end = zip.length - 22;
+      const locator = Buffer.alloc(20);
+      locator.writeUInt32LE(0x07064b50, 0);
+      locator.writeBigUInt64LE(BigInt(end + 20 + 22), 8);
+      const classic = Buffer.from(zip.subarray(end));
+      // A klasszikus záró rekord rossz címe: csak a zip64-rekordé vezet a jegyzékhez.
+      classic.writeUInt32LE(0, 16);
+      classic.writeUInt16LE(52, 20);
+      const record = Buffer.alloc(52);
+      record.writeUInt32LE(0x06064b50, 0);
+      record.writeUInt32LE(1, 32);
+      record.writeUInt32LE(zip.readUInt32LE(end + 16), 48);
+      const patched = Buffer.concat([zip.subarray(0, end), locator, classic, record]);
+      expect(extractZip(patched, tmpDir)).toEqual(["a.txt"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects a deflated entry that declares an impossible compression ratio and writes no files", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tarhely-test-"));
     try {
