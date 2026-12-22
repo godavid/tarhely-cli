@@ -53,10 +53,12 @@ function directoryCrcs(bytes: Buffer): number[] {
   let offset = bytes.readUInt32LE(end + 16);
   if (end >= 20 && bytes.readUInt32LE(end - 20) === 0x07064b50) {
     const zip64 = Number(bytes.readBigUInt64LE(end - 12));
-    // A fájlon kívülre mutató címet az fflate is átlépi (ott nullát olvas).
-    if (zip64 + 56 <= bytes.length && bytes.readUInt32LE(zip64) === 0x06064b50) {
-      count = bytes.readUInt32LE(zip64 + 32);
-      offset = Number(bytes.readBigUInt64LE(zip64 + 48));
+    // Az fflate a fájl vége utáni bájtokat nullának olvassa; a nullákkal kiegészített rekord ezt követi.
+    const record = Buffer.alloc(56);
+    record.set(bytes.subarray(zip64, zip64 + 56));
+    if (record.readUInt32LE(0) === 0x06064b50) {
+      count = record.readUInt32LE(32);
+      offset = Number(record.readBigUInt64LE(48));
     }
   }
   const crcs: number[] = [];
