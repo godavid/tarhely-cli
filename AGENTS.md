@@ -129,7 +129,8 @@ A rétegek körmentesek. Az egyedüli gazdák biztonsági határok: ne kerüld m
 A táblát és a `test/boundaries.test.ts` szabályait együtt kell módosítani. A teszt a forrásszövegen
 őrzi a relatív importok tilalmait, valamint azt, hogy a `loginToKau`, a `.capture(`, a
 `chromium.launch`, a `.route(`, a `screenshot`, az `ariaSnapshot` és a közvetlen `fetch(` csak az
-egyedüli gazdában fordul elő. Nem őrzi: a JSON-kimenet és a belépő olvasásának egyedüli gazdáját,
+egyedüli gazdában fordul elő. Tiltja a 6., 8. és 9. csapda mintáit is: string-literál az
+`evaluate`-nek, `require.resolve("playwright/cli")`, és `import.meta` a `cli.ts`-ben. Nem őrzi: a JSON-kimenet és a belépő olvasásának egyedüli gazdáját,
 a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fetch`-hívást.
 
 ## Ismert csapdák (a legdrágább elöl)
