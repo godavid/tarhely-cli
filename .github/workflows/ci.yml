@@ -31,3 +31,30 @@ jobs:
           echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git . --no-banner --redact
+
+  # A buildelt CLI-t a futásidejű alsó határokon (package.json `engines`) is elindítja: a vitest
+  # ott nem fut (Node >= 22.12 kell neki), a `check` pedig csak Node 22-t lát.
+  smoke:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: sh scripts/smoke-cli.sh
+      # A régi Node alatt a pnpm nem indul, ezért itt nincs pnpm-gyorsítótár.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.4.0
+          package-manager-cache: false
+      - run: sh scripts/smoke-cli.sh
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20.16.0
+          package-manager-cache: false
+      - run: sh scripts/smoke-cli.sh
