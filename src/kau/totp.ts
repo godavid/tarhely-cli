@@ -6,10 +6,11 @@ import { createHmac } from "node:crypto";
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export function base32Decode(input: string): Buffer {
+  // Az elválasztók előbb mennek: a `=` kitöltés csak utánuk áll biztosan a kulcs végén.
   const clean = input
     .toUpperCase()
-    .replace(/=+$/, "")
-    .replace(/[\s-]+/g, "");
+    .replace(/[\s-]+/g, "")
+    .replace(/=+$/, "");
   let bits = 0;
   let value = 0;
   const out: number[] = [];
