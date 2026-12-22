@@ -7,7 +7,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { extractZip, isZip } from "../extract.js";
+import { collisionKey, extractZip, isZip } from "../extract.js";
 import type { StepFn } from "../kau/login.js";
 import type { Session } from "../session.js";
 import { appendIndex, type IndexEntry, knownIds, readIndex } from "../store/index.js";
@@ -139,11 +139,13 @@ export async function downloadNewLetters(
 }
 
 // A levélmappában a CLI saját fix nevű elemei: a portál adta fájlnév nem foglalhatja el őket
-// (kis-nagybetűtől függetlenül: a macOS és a Windows fájlrendszere nem különböztet).
+// (a fájlrendszer névegyezése szerint, `collisionKey`: a macOS a `meta.jſon`-t is ide veszi). A záró
+// pontot és szóközt a Windows elhagyja a névből, ezért az összevetés sem számolja.
 const RESERVED_NAMES: ReadonlySet<string> = new Set(["meta.json", "kibontva"]);
 
 export function letterFileName(name: string): string {
-  return RESERVED_NAMES.has(name.toLowerCase()) ? `irat-${name}` : name;
+  const comparable = collisionKey(name.replace(/[. ]+$/, ""));
+  return RESERVED_NAMES.has(comparable) ? `irat-${name}` : name;
 }
 
 async function downloadOne(

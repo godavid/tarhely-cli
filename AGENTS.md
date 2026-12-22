@@ -186,8 +186,8 @@ Szöveges ellenőrzés: a véletlen szerződéssértést fogja meg, a szándéko
    (`playwrightCliPath` a `src/invocation.ts`-ben; az `init` és a Chromium-tanács is ezt hívja).
 10. **Az `erkezesiDatum` helyi időként olvasása.** Miért: nyári időszámításban két órát
     csúszik, rossz nap kerül a mappanévbe. Helyette: UTC-ben (`apiRow`). A `vitest.config.ts`
-    ezért eltolt zónában (`America/New_York`) futtatja a teszteket, a `test/api.test.ts` DST-esete
-    őrzi.
+    ezért eltolt zónában (`America/New_York`) futtatja a teszteket, így a helyi idős olvasás a
+    `test/api.test.ts`-ben elbukik; az egyik eset a zóna 2026-03-08-i óraátállításán megy át.
 
 ## Ha ehhez nyúlsz
 

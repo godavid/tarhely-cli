@@ -138,13 +138,16 @@ describe("apiRow", () => {
     });
   });
 
-  it("reads the arrival time in UTC, not in the host zone, around a DST switch", () => {
-    // A vitest.config.ts zónája nélkül (UTC-ben) a helyi idős átírás is átmenne.
-    expect(new Date("2026-03-29T00:30:00Z").getTimezoneOffset()).not.toBe(0);
-    expect(apiRow({ erkezesiDatum: "2026-03-29T00:30:00Z" })).toMatchObject({
-      receivedAt: "2026-03-29 00:30",
-      receivedOn: "2026-03-29"
-    });
+  it("reads the arrival time in UTC, not in the host zone, across a DST switch", () => {
+    // A vitest.config.ts zónájában (America/New_York) az átállás 2026-03-08T07:00Z.
+    // A zóna nélkül (UTC-ben) a helyi idős átírás is átmenne.
+    const before = "2026-03-08T06:30:00Z";
+    const after = "2026-03-08T07:30:00Z";
+    expect([before, after].map((ts) => new Date(ts).getTimezoneOffset())).toEqual([300, 240]);
+    expect([before, after].map((ts) => apiRow({ erkezesiDatum: ts }).receivedAt)).toEqual([
+      "2026-03-08 06:30",
+      "2026-03-08 07:30"
+    ]);
   });
 
   it("falls back to feladoNev when feladoRovidNev is missing", () => {
@@ -432,6 +435,12 @@ describe("read-only endpoint guard", () => {
       ["GET", "/uzenet/beerkezett/"],
       ["GET", "/uzenet/beerkezett/a/torles"],
       ["GET", "/uzenet/beerkezett/../torles"],
+      ["GET", "/uzenet/beerkezett/a%2Ftorles"],
+      ["GET", "/uzenet/beerkezett/%2e%2e"],
+      ["GET", "/uzenet/letoltes/beerkezett/%2E%2E"],
+      ["GET", "/uzenet/beerkezett/a%5ctorles"],
+      ["GET", "/uzenet/letoltes/beerkezett/a%2ftorles"],
+      ["GET", "/uzenet/letoltes/beerkezett/a%5Ctorles"],
       ["GET", "/uzenet/letoltes/beerkezett/1?torles=1"],
       ["GET", "/mailbox/reload"],
       ["POST", "/uzenet/kuldes"]
@@ -478,6 +487,26 @@ describe("read-only endpoint guard", () => {
       "GET /levelezes/api/mailbox/details"
     ]);
   });
+
+  it.each(["a/torles", "a\\torles"])(
+    "does not send a call for an id with a separator: %s",
+    async (eid) => {
+      let sent = 0;
+      const fakePage: PageLike = {
+        evaluate: async () => {
+          sent += 1;
+          return { status: 200, body: {} };
+        }
+      };
+      await expect(apiDetail(fakePage, testSniffed, testMailbox, eid)).rejects.toThrow(
+        "engedélylistán"
+      );
+      await expect(
+        downloadLetter(fakePage, testSniffed, testMailbox, eid, "irat.pdf")
+      ).rejects.toThrow("engedélylistán");
+      expect(sent).toBe(0);
+    }
+  );
 
   it("does not send a call whose path fails the guard", async () => {
     let sent = 0;
