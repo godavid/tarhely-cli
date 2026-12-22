@@ -82,8 +82,8 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
   // INVARIANT: a böngésző csak az `ALLOWED_HOSTS` hostjaira mehet. A záró réteg a Chromium
   // névfeloldója (`--host-resolver-rules`, fent): a Playwright-szűrők (`context.route` a
   // kérésekre, `context.routeWebSocket` a WebSocketre, `serviceWorkers: "block"`) megkerülhetők
-  // egy engedélyezett originen futó scriptből (worker, a Service Worker prototípusa), a
-  // névfeloldás nem. Ez az egyetlen hely, ahol böngésző-hálózati szűrő él.
+  // egy engedélyezett originen futó scriptből (pl. worker), illetve a Service Worker tiltása
+  // csak injektált script; a névfeloldás nem kerülhető meg. Ez az egyetlen hely, ahol böngésző-hálózati szűrő él.
   // Lásd AGENTS.md, Invariánsok, „Hálózat”.
   await context.route("**/*", (route) => {
     const host = new URL(route.request().url()).hostname;
