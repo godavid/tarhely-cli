@@ -138,6 +138,15 @@ describe("apiRow", () => {
     });
   });
 
+  it("reads the arrival time in UTC, not in the host zone, around a DST switch", () => {
+    // A vitest.config.ts zónája nélkül (UTC-ben) a helyi idős átírás is átmenne.
+    expect(new Date("2026-03-29T00:30:00Z").getTimezoneOffset()).not.toBe(0);
+    expect(apiRow({ erkezesiDatum: "2026-03-29T00:30:00Z" })).toMatchObject({
+      receivedAt: "2026-03-29 00:30",
+      receivedOn: "2026-03-29"
+    });
+  });
+
   it("falls back to feladoNev when feladoRovidNev is missing", () => {
     expect(apiRow({ feladoNev: "Példa Kft." }).sender).toBe("Példa Kft.");
   });
