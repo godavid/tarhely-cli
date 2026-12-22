@@ -458,7 +458,7 @@ describe("downloadNewLetters", () => {
     expect(fs.readFileSync(path.join(noExtractDir, "csomag.zip"))).toEqual(zipBytes);
   });
 
-  it.each(["meta.json", "Meta.JSON", "kibontva", "Meta.JSON.", "kibontva.."])(
+  it.each(["meta.json", "Meta.JSON", "kibontva", "Meta.JSON.", "kibontva..", "meta.j\u017Fon"])(
     "keeps a portal file named %s from colliding with the CLI's own entries",
     async (portalName) => {
       const outDir = tempOutDir();

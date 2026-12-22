@@ -436,6 +436,8 @@ describe("read-only endpoint guard", () => {
       ["GET", "/uzenet/beerkezett/a/torles"],
       ["GET", "/uzenet/beerkezett/../torles"],
       ["GET", "/uzenet/beerkezett/a%2Ftorles"],
+      ["GET", "/uzenet/beerkezett/%2e%2e"],
+      ["GET", "/uzenet/letoltes/beerkezett/%2E%2E"],
       ["GET", "/uzenet/beerkezett/a%5ctorles"],
       ["GET", "/uzenet/letoltes/beerkezett/a%2ftorles"],
       ["GET", "/uzenet/letoltes/beerkezett/a%5Ctorles"],

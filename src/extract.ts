@@ -36,7 +36,7 @@ export function isSafeEntryPath(name: string): boolean {
  * a kisbetű-nagybetű-kisbetű kör a `ẞ`-t is ide hozza. A kulcs szigorúbb lehet a
  * fájlrendszernél: ilyenkor a kibontás hibával áll meg, nem ír felül.
  */
-function collisionKey(path: string): string {
+export function collisionKey(path: string): string {
   return path.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
 }
 

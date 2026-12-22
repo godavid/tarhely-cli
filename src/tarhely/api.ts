@@ -247,13 +247,14 @@ export interface PageLike {
 // írást végző végpont) emberi döntés; a `test/api.test.ts` hívás-listája is rögzíti.
 // Az `{eid}` az `encodeURIComponent(eid)` eredménye, de csak betű, szám, `_`, `-` és `%`
 // fér bele: a pont és a perjel nem (az érkeztetési szám számjegyekből áll). A kódolt perjel
-// és visszaperjel (`%2F`, `%5C`) sem: a portál útvonal-elválasztóként dekódolhatja.
+// és visszaperjel (`%2F`, `%5C`) sem: a portál útvonal-elválasztóként dekódolhatja. A kódolt
+// pont (`%2E`) sem: az URL-elemző a `%2e%2e` szakaszt `..`-ként oldja fel.
 const READ_ONLY_ENDPOINTS: readonly { readonly method: string; readonly path: RegExp }[] = [
   { method: "POST", path: /^\/uzenetek\/BEERKEZETT\/kereses$/ },
-  { method: "GET", path: /^\/uzenet\/beerkezett\/(?!.*%(?:2[fF]|5[cC]))[A-Za-z0-9_%-]+$/ },
+  { method: "GET", path: /^\/uzenet\/beerkezett\/(?!.*%(?:2[eEfF]|5[cC]))[A-Za-z0-9_%-]+$/ },
   {
     method: "GET",
-    path: /^\/uzenet\/letoltes\/beerkezett\/(?!.*%(?:2[fF]|5[cC]))[A-Za-z0-9_%-]+$/
+    path: /^\/uzenet\/letoltes\/beerkezett\/(?!.*%(?:2[eEfF]|5[cC]))[A-Za-z0-9_%-]+$/
   },
   { method: "GET", path: /^\/mailbox\/details$/ }
 ];
