@@ -135,6 +135,41 @@ describe("withSession diagnostics", () => {
     expect((error as TarhelyError).hint).toBe("futtasd az init-et");
   });
 
+  it("names the proxy limitation when the network fails before the login", async () => {
+    mocks.loginToKau.mockRejectedValue(
+      new Error("page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://tarhely.gov.hu/")
+    );
+    const error = await withSession(options, async () => "x").catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: EXIT_CODES.unknown,
+      message: "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://tarhely.gov.hu/",
+      capturable: false
+    });
+    expect((error as TarhelyError).hint).toContain("csak proxyn át");
+    expect((error as TarhelyError).hint).toContain("amelyet az eszköz nem enged");
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("leaves a certificate failure before the login untouched", async () => {
+    const failure = new Error(
+      "page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://tarhely.gov.hu/"
+    );
+    mocks.loginToKau.mockRejectedValue(failure);
+    await expect(withSession(options, async () => "x")).rejects.toBe(failure);
+  });
+
+  it("leaves other pre-login failures and post-login network failures untouched", async () => {
+    const other = new Error("page.goto: Timeout 60000ms exceeded");
+    mocks.loginToKau.mockRejectedValueOnce(other);
+    await expect(withSession(options, async () => "x")).rejects.toBe(other);
+    const afterLogin = new Error("page.goto: net::ERR_CONNECTION_RESET");
+    await expect(
+      withSession(options, async () => {
+        throw afterLogin;
+      })
+    ).rejects.toBe(afterLogin);
+  });
+
   it("captures a capturable pre-secret failure", async () => {
     const failure = new TarhelyError(EXIT_CODES.portalChanged, "A KAÜ-gomb nem található");
     failure.capturable = true;

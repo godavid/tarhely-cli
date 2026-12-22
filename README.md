@@ -158,8 +158,16 @@ jelenik meg, 1-es kóddal.
   titkok begépelése előtt, utána csak a sikeres belépés után. A kitöltött belépési
   űrlapról sosem.
 - **Hová beszél?** A böngésző csak a `kau.gov.hu`, `idp.gov.hu` és `tarhely.gov.hu`
-  címek, valamint a `kau.gov.hu` és `tarhely.gov.hu` aldomainjei felé enged kérést;
-  minden mást elutasít, a WebSocket-kapcsolatokat, a Service Workert és a háttérszálakat is (a Chromium névfeloldója csak ezeket a címeket oldja fel, a WebRTC UDP-je tiltott). Ezért rendszer-proxy mögött a belépés nem működik: a proxy neve sem oldódik fel. A forrás nyílt, ellenőrizhető: `src/browser.ts` (`ALLOWED_HOSTS`).
+  címek, valamint a `kau.gov.hu` és `tarhely.gov.hu` aldomainjei felé enged kérést.
+  A korlát a WebSocket-kapcsolatokra, az átirányításokra, a háttérszálakra és a Service
+  Workerre is vonatkozik: a Chromium névfeloldója csak ezeket a címeket oldja fel. A
+  Service Worker regisztrációját a CLI külön is tiltja, de ez a tiltás egy engedélyezett
+  oldal szkriptjéből megkerülhető, ott is a névfeloldó zár. A WebRTC UDP-jét külön
+  Chromium-kapcsoló tiltja. A forrás nyílt, ellenőrizhető: `src/browser.ts`
+  (`ALLOWED_HOSTS`).
+- **Proxy mögött?** Ha a hálózatod csak proxyn át ér ki, a belépés nem működik: a
+  névfeloldó-szabály a proxy címét is elzárja (címmel megadott HTTP-proxyval kipróbálva).
+  A rendszerbeállításból vagy PAC-fájlból kapott proxy viselkedése nem ellenőrzött.
 - **Ha a gépem illetéktelen kézbe kerül?** Aki a kulcstartódhoz hozzáfér, az a
   belépődhöz is. Ilyenkor az Ügyfélkapu+ beállításainál regisztráld újra a hitelesítő
   alkalmazást (új kulcs), és változtass jelszót.
@@ -194,7 +202,8 @@ A portál felülete időnként változik, és akkor az eszköz eltörik (4-es k�
 támogatási vállalás; issue-t és pull requestet szívesen fogadok. A kód MIT-licencű.
 
 Fejlesztéshez: `pnpm install --frozen-lockfile`. A CI ezután sorban a `pnpm lint`,
-`pnpm typecheck`, `pnpm test` és `pnpm build` parancsot futtatja.
+`pnpm typecheck`, `pnpm test` parancsot, az élő böngésző-próbát (Chromiummal, csak helyi
+szerverek ellen) és a `pnpm build` parancsot futtatja.
 Agenteknek szóló megjegyzések: `AGENTS.md`.
 
 ---
