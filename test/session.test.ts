@@ -146,7 +146,16 @@ describe("withSession diagnostics", () => {
       capturable: false
     });
     expect((error as TarhelyError).hint).toContain("csak proxyn át");
+    expect((error as TarhelyError).hint).toContain("amelyet az eszköz nem enged");
     expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("leaves a certificate failure before the login untouched", async () => {
+    const failure = new Error(
+      "page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://tarhely.gov.hu/"
+    );
+    mocks.loginToKau.mockRejectedValue(failure);
+    await expect(withSession(options, async () => "x")).rejects.toBe(failure);
   });
 
   it("leaves other pre-login failures and post-login network failures untouched", async () => {

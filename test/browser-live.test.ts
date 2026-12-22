@@ -2,7 +2,8 @@
 // munkaszálra, Service Workerre, WebRTC-re, proxyra és a névfeloldó-szabály illeszkedésére.
 // Chromium nélkül kimarad; a `REQUIRE_CHROMIUM=1` (a CI külön lépése) mellett inkább elbukik.
 // Csak loopback szervereket ér el: a `launchBrowser` névfeloldó-szabályában az engedélyezett nevek
-// helyi HTTPS-szerverre fordulnak (`MAP`), így valódi portál-név sosem oldódik fel.
+// helyi HTTPS-szerverre fordulnak (`MAP`), a rendszer-proxy pedig ki van kapcsolva, így valódi
+// portál-név sosem oldódik fel.
 //
 // A Chromium Local Network Access tiltása a nyilvános originről loopbackre egyébként magától
 // zárna, és a próba üresen zöld lenne: ezért a tesztek kikapcsolják (kontroll: szabály nélkül kijut).
@@ -16,7 +17,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   ALLOWED_HOSTS,
   hostResolverRules,
@@ -25,6 +26,8 @@ import {
 } from "../src/browser.js";
 
 const NO_LNA = "--disable-features=LocalNetworkAccessChecks";
+// Egy rendszer-proxy a valódi portálnevet maga oldaná fel, a helyi `MAP` szabálytól függetlenül.
+const NO_PROXY = "--no-proxy-server";
 
 const WORKER = `
   const target = new URL(new URL(self.location.href).searchParams.get("t"));
@@ -64,15 +67,18 @@ async function listen(server: Server, hits: string[]): Promise<Listener> {
   };
 }
 
-function startListener(): Promise<Listener> {
+/** Csak tesztből hívható: a szerver a teszt végén akkor is leáll, ha a böngésző el sem indult. */
+async function startListener(): Promise<Listener> {
   const hits: string[] = [];
-  return listen(
+  const listener = await listen(
     createServer((request, response) => {
       hits.push(`HTTP ${request.url}`);
       response.end("x");
     }),
     hits
   );
+  onTestFinished(() => listener.stop());
+  return listener;
 }
 
 /**
@@ -123,16 +129,14 @@ function localMaps(port: number): string[] {
   return ALLOWED_HOSTS.map((host) => `MAP ${host} 127.0.0.1:${port}`);
 }
 
-async function startUdpListener(): Promise<Listener> {
+/** Csak tesztből hívható, mint a `startListener`. */
+async function startUdpListener(): Promise<Pick<Listener, "hits" | "port">> {
   const hits: string[] = [];
   const socket = createSocket("udp4");
   socket.on("message", () => hits.push("UDP"));
   await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
-  return {
-    hits,
-    port: socket.address().port,
-    stop: () => new Promise<void>((resolve) => socket.close(() => resolve()))
-  };
+  onTestFinished(() => new Promise<void>((resolve) => socket.close(() => resolve())));
+  return { hits, port: socket.address().port };
 }
 
 type Ctx = Awaited<ReturnType<Browser["newContext"]>>;
@@ -207,6 +211,7 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
     return chromium.launch({
       args: [
         NO_LNA,
+        NO_PROXY,
         "--ignore-certificate-errors",
         `--host-resolver-rules=${localMaps(allowed.port).join(", ")}`
       ]
@@ -214,9 +219,9 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
   }
 
   /**
-   * A `launchBrowser` indítása, két próbabeli eltéréssel: a névfeloldó-szabály `EXCLUDE` tagjai
-   * helyett az engedélyezett nevek a helyi szerverre fordulnak (a `MAP * ~NOTFOUND` marad), és a
-   * Local Network Access ki van kapcsolva.
+   * A `launchBrowser` indítása, próbabeli eltérésekkel: a névfeloldó-szabály `EXCLUDE` tagjai
+   * helyett az engedélyezett nevek a helyi szerverre fordulnak (a `MAP * ~NOTFOUND` marad), a
+   * helyi tanúsítvány elfogadott, a Local Network Access és a rendszer-proxy ki van kapcsolva.
    */
   function serveAllowlistLocally(): void {
     const production = `--host-resolver-rules=${hostResolverRules()}`;
@@ -233,7 +238,8 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
         args: [
           ...args.map((arg) => (arg === production ? local : arg)),
           "--ignore-certificate-errors",
-          NO_LNA
+          NO_LNA,
+          NO_PROXY
         ]
       });
     });
@@ -249,7 +255,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(listener.hits).toContain("HTTP /worker-fetch");
     } finally {
       await browser.close();
-      await listener.stop();
     }
   }, 40_000);
 
@@ -262,7 +267,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(listener.hits).toEqual([]);
     } finally {
       await session.close();
-      await listener.stop();
     }
   }, 40_000);
 
@@ -274,7 +278,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(udp.hits.length).toBeGreaterThan(0);
     } finally {
       await browser.close();
-      await udp.stop();
     }
   }, 40_000);
 
@@ -287,7 +290,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(udp.hits).toEqual([]);
     } finally {
       await session.close();
-      await udp.stop();
     }
   }, 40_000);
 
@@ -337,7 +339,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(listener.hits).toContain("HTTP /redirected");
     } finally {
       await browser.close();
-      await listener.stop();
     }
   }, 40_000);
 
@@ -372,7 +373,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(listener.hits).toEqual([]);
     } finally {
       await session.close();
-      await listener.stop();
     }
   }, 40_000);
 
@@ -395,7 +395,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect(listener.hits).toEqual([]);
     } finally {
       await session.close();
-      await listener.stop();
     }
   }, 40_000);
 
@@ -413,15 +412,11 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
         await browser.close();
       }
     };
-    try {
-      await visit([]);
-      expect(proxy.hits).toContain("HTTP http://allowed.invalid/via-proxy");
-      proxy.hits.length = 0;
-      await visit([`--host-resolver-rules=${hostResolverRules(["allowed.invalid"])}`]);
-      expect(proxy.hits).toEqual([]);
-    } finally {
-      await proxy.stop();
-    }
+    await visit([]);
+    expect(proxy.hits).toContain("HTTP http://allowed.invalid/via-proxy");
+    proxy.hits.length = 0;
+    await visit([`--host-resolver-rules=${hostResolverRules(["allowed.invalid"])}`]);
+    expect(proxy.hits).toEqual([]);
   }, 40_000);
 
   it("resolves exactly the allowlisted names (EXCLUDE glob semantics, probed on *.localhost)", async () => {
@@ -444,7 +439,6 @@ describe.skipIf(SKIPPED)("browser network allowlist in a live Chromium", () => {
       expect([...listener.hits].sort()).toEqual(allowed.map((host) => `HTTP /${host}`).sort());
     } finally {
       await browser.close();
-      await listener.stop();
     }
   }, 60_000);
 });

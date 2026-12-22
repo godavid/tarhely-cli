@@ -74,20 +74,21 @@ export function portalChangedError(detail: string, hint?: string): TarhelyError 
 /**
  * A belépés előtti nyers hálózati hiba (`net::ERR_…`) magában nem mond teendőt. A leggyakoribb,
  * kívülről nem látható ok a proxy: a böngésző névfeloldó-szabálya a proxy címét is elzárja
- * (`src/browser.ts`). Más hibát változatlanul ad vissza.
+ * (`src/browser.ts`). Névfeloldási hibát az engedélylistán kívüli átirányítás is ad. Más hibát, a
+ * tanúsítványhibát (`ERR_CERT_…`) is, változatlanul ad vissza: annak nem a kapcsolat az oka.
  */
 export function withNetworkHint(error: unknown): unknown {
   if (
     error instanceof TarhelyError ||
     !(error instanceof Error) ||
-    !error.message.includes("net::ERR_")
+    !/net::ERR_(?!CERT_)/.test(error.message)
   ) {
     return error;
   }
   return new TarhelyError(
     EXIT_CODES.unknown,
     error.message,
-    "Hálózati hiba a belépés közben: ellenőrizd az internetkapcsolatot. Ha a hálózatod csak proxyn át ér ki, a belépés nem működik: a böngészőnek közvetlen kapcsolat kell."
+    "Hálózati hiba a belépés közben: ellenőrizd az internetkapcsolatot. Ha a hálózatod csak proxyn át ér ki, a belépés nem működik: a böngészőnek közvetlen kapcsolat kell. Ha a kapcsolat jó, és a hiba ERR_NAME_NOT_RESOLVED, a portál olyan címre is átirányíthatott, amelyet az eszköz nem enged."
   );
 }
 
