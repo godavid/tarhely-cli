@@ -74,6 +74,7 @@ export async function dismissModals(page: Page, timeoutMs = 12_000): Promise<boo
       const modals = Array.from(document.querySelectorAll(selector));
       for (const modal of modals) {
         for (const button of Array.from(modal.querySelectorAll("button"))) {
+          // biome-ignore lint/performance/useDomNodeTextContent: a textContent a rejtett szöveget is visszaadná, és más gombot zárnánk be
           const label = `${button.getAttribute("aria-label") ?? ""} ${button.innerText ?? ""}`;
           if (/bezár|mégse|megse|close/i.test(label)) {
             button.click();

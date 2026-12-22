@@ -69,8 +69,9 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   el; a WebRTC UDP-jét nem ez, hanem a `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
   zárja). Mellette a `context.route` a kéréseket, a `context.routeWebSocket` a WebSocketet szűri,
   és `serviceWorkers: "block"` tiltja a Service Workert; ezek a Playwright-szűrők nem teljesek: az
-  átirányítás célját a `context.route` nem látja, a Service Worker tiltása a prototípus
-  `register` metódusával megkerülhető, a munkaszál WebSocketje nem megy a `routeWebSocket`-en.
+  átirányítás célját a `context.route` nem látja, a Service Worker tiltása csak a lapba
+  injektált script (1.63.0-ban a prototípus `register` metódusa megkerülte, 1.66.1 azt is
+  lefedi, de zárnak nem tekintjük), a munkaszál WebSocketje nem megy a `routeWebSocket`-en.
   Ezekben az esetekben a névfeloldás zár. A `test/browser-live.test.ts` élő Chromiummal,
   loopback szerverekkel próbálja az engedélyezett és tiltott célt, az átirányítást, a dedikált
   workert, a Service Workert, a WebRTC UDP-t, a címmel megadott HTTP-proxyt és a szabály
@@ -79,7 +80,8 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   tanúsítványát ez generálja).
   Két ismert korlát: (1) a címmel megadott proxyt a szabály elzárja, tehát proxy mögött a belépés
   nem működik; (2) az engedélyezett WebSocket a Playwright `connectToServer` közvetítésén megy
-  (1.63-ban a `bufferedAmount` mindig 0, és a Blob a sorban utána küldött szöveg mögé kerülhet);
+  (a `bufferedAmount` mindig 0, és a Blob a sorban utána küldött szöveg mögé kerülhet: az
+  utóbbit 1.63.0-ban néztük);
   hogy a portál használ-e WebSocketet, nem ismert. Nem ellenőrzött a szabály mellett: a
   DNS-over-HTTPS beállítás, a hiányos tanúsítványlánc AIA-letöltése, a rendszerbeállításból vagy
   PAC-fájlból kapott proxy. Ez nem a teljes `*.gov.hu`, és az `idp.gov.hu` aldomainjei sincsenek

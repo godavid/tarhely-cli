@@ -161,8 +161,8 @@ jelenik meg, 1-es kóddal.
   címek, valamint a `kau.gov.hu` és `tarhely.gov.hu` aldomainjei felé enged kérést.
   A korlát a WebSocket-kapcsolatokra, az átirányításokra, a háttérszálakra és a Service
   Workerre is vonatkozik: a Chromium névfeloldója csak ezeket a címeket oldja fel. A
-  Service Worker regisztrációját a CLI külön is tiltja, de ez a tiltás egy engedélyezett
-  oldal szkriptjéből megkerülhető, ott is a névfeloldó zár. A WebRTC UDP-jét külön
+  Service Worker regisztrációját a CLI külön is tiltja, de ez a tiltás csak az oldalba
+  injektált szkript, nem zár: a záró réteg itt is a névfeloldó. A WebRTC UDP-jét külön
   Chromium-kapcsoló tiltja. A forrás nyílt, ellenőrizhető: `src/browser.ts`
   (`ALLOWED_HOSTS`).
 - **Proxy mögött?** Ha a hálózatod csak proxyn át ér ki, a belépés nem működik: a

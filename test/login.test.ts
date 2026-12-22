@@ -297,6 +297,14 @@ describe("loginToKau", () => {
     expect((error as TarhelyError).hint).toContain("csak proxyn át");
   });
 
+  it("keeps the inert reason from the call log in the thrown error", async () => {
+    const { page } = fakePage({
+      gotoError: "locator.click: Timeout 8000ms exceeded.\nCall log:\n  - element is inert"
+    });
+    const error = await failureOf(login(page).done);
+    expect(error.message).toContain("element is inert");
+  });
+
   it("logs the reached page without its query", async () => {
     const { page } = fakePage();
     const { done, steps } = login(page);
