@@ -158,7 +158,8 @@ a `playwright` csomag importját a `browser.ts`-en kívül, és az aliasolt `fet
    `aria-expanded` ellenőrzése (`src/kau/login.ts`).
 8. **„Közvetlen futás” ellenőrzés a `src/cli.ts`-ben (`import.meta.url` és `argv[1]`
    összevetése).** Miért: npx/pnpm symlinken a CLI némán semmit nem tesz. Helyette: a
-   `cli.ts` mindig futtat, a logika a `main.ts`-ben él.
+   `cli.ts` mindig futtat, a logika a `main.ts`-ben él. A CI `smoke` jobja linken át is
+   elindítja a CLI-t.
 9. **`require.resolve("playwright/cli")`.** Miért: a playwright nem exportálja ezt az
    útvonalat. Helyette: `dirname(require.resolve("playwright/package.json"))` + `cli.js`
    (`playwrightCliPath` a `src/invocation.ts`-ben; az `init` és a Chromium-tanács is ezt hívja).
@@ -254,6 +255,9 @@ trigger-szavak maradnak.
   `pnpm build` → `node scripts/check-pack.mjs` (a csomag tartalma) → gitleaks a teljes
   git-történeten. Titok a történetben is bukást okoz, és
   törlés után is ott marad (publikus repó).
+- A `smoke` job a `check` után a buildelt CLI-t Node 22-n, 22.4.0-n és 20.16.0-n futtatja,
+  közvetlenül és szimbolikus linken át (`scripts/smoke-cli.sh`): `--version`, `--help`,
+  `--no-extract --help`.
 - A Markdown formáját és tartalmát semmi nem ellenőrzi: a `biome.jsonc` csak a `src/`, a
   `test/` és a JSON-fájlokat nézi. Titokmintára viszont a gitleaks a Markdownt is átvizsgálja
   a teljes történetben, ezért valódinak tűnő példa-jelszó vagy -seed a doksiba se kerüljön.
