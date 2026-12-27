@@ -124,7 +124,9 @@ megy tovább, és a bukott levél a következő futáson újra sorra kerül.
 
 Ha a letöltési mappa egy git-repón belül van, és nincs a `.gitignore`-ban, a `download`
 el sem indul (1-es kód), hogy a hatósági levelek ne kerülhessenek véletlenül commitba.
-Ilyenkor adj meg repón kívüli mappát, vagy vedd fel a mappát a `.gitignore`-ba.
+Ilyenkor adj meg repón kívüli mappát, vagy vedd fel magát a mappát a `.gitignore`-ba
+(például `tarhely/`). A fájlokat egyenként kizáró minta (`tarhely/*`, `.*`) nem elég, és
+akkor sem indul el, ha a mappában már van követett fájl, vagy a git nem tud válaszolni.
 
 ## Használat AI-agenttel
 
