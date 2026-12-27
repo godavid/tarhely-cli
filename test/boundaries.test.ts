@@ -4,6 +4,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const srcDir = resolve(import.meta.dirname, "../src");
@@ -26,21 +27,11 @@ function readSources(): Record<string, string> {
   return out;
 }
 
-// A string-, sablon- (egy szint beágyazással) és reguláris literál, valamint a `\x` escape egyben
-// illeszkedik és megmarad, így a bennük álló `/*`, `//` vagy idézőjel nem nyit mást. A `/` akkor
-// reguláris literál, ha előtte nem állhat osztás. Komment csak sor elején vagy szóköz után
-// kezdődik. Az átvizsgálás épségét a "sees each owner's call" teszt őrzi.
-const REGEX =
-  /(?<=(?:[(,=:[!&|?{};]|=>|\breturn|^)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//
-    .source;
-const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/.source;
-const NESTED = /`(?:\\.|[^`\\])*`/.source;
-const TEMPLATE = `\`(?:\\\\.|\\$\\{(?:${NESTED}|${REGEX}|[^\`}])*\\}|[^\`\\\\])*\``;
-const COMMENT = /(?<!\S)(?:\/\*[\s\S]*?\*\/|\/\/.*)/.source;
-const KEPT_OR_COMMENT = new RegExp(`(\\\\.|${STRING}|${TEMPLATE}|${REGEX})|${COMMENT}`, "gm");
+// A kommenteket a TypeScript saját elemzője dobja el: kézzel írt minta minden literálalakot nem követ.
+const printer = ts.createPrinter({ removeComments: true });
 
 function stripComments(source: string): string {
-  return source.replace(KEPT_OR_COMMENT, (_match, kept: string | undefined) => kept ?? "");
+  return printer.printFile(ts.createSourceFile("m.ts", source, ts.ScriptTarget.Latest));
 }
 
 interface ImportRef {
@@ -411,6 +402,14 @@ describe("module boundaries", () => {
   it("treats a regular expression right after an arrow as one literal", () => {
     const line =
       "const has = (s: string) => /[`]/.test(s);\n/** Lásd `x`. A process.env nem számít. */";
+    const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${line}\n` };
+    expect(violations(mutated)).toEqual([]);
+  });
+
+  it("drops a comment after a template with a quoted backtick inside an interpolation", () => {
+    const line =
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a minta maga sablonliterál
+      'const s = `a ${x.includes("`")}`;\n/** Lásd `x`. A process.env nem számít. */';
     const mutated = { ...sources, "commands/list": `${sources["commands/list"]}\n${line}\n` };
     expect(violations(mutated)).toEqual([]);
   });
