@@ -220,6 +220,10 @@ async function openLoginFormWithRetry(page: Page, targetUrl: string, step: StepF
       if (attempt >= LOGIN_FORM_ATTEMPTS) {
         throw error;
       }
+      // Ha a keret a szünettel együtt biztosan lejár, nincs mire várni.
+      if (Date.now() - startedAt + LOGIN_FORM_RETRY_PAUSE_MS > LOGIN_FORM_RETRY_BUDGET_MS) {
+        throw error;
+      }
       await page.waitForTimeout(LOGIN_FORM_RETRY_PAUSE_MS).catch(() => {});
       // A korlátot a szünet UTÁN nézzük: a szünet alatt is lejárhat.
       if (Date.now() - startedAt > LOGIN_FORM_RETRY_BUDGET_MS) {

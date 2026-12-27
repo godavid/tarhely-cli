@@ -270,11 +270,12 @@ describe("loginToKau", () => {
     [83_000, 1],
     [81_000, 2]
   ])(
-    "checks the time limit after the pause: a %i ms load allows %i openings",
+    "counts the pause into the time limit: a %i ms load allows %i openings",
     async (gotoMs, opened) => {
-      const { page, gotos } = fakePage({ blankLoads: Number.POSITIVE_INFINITY, gotoMs });
+      const { page, gotos, pauses } = fakePage({ blankLoads: Number.POSITIVE_INFINITY, gotoMs });
       await failureOf(login(page).done);
       expect(gotos).toHaveLength(opened);
+      expect(pauses.filter((ms) => ms === 5000)).toHaveLength(opened - 1);
     }
   );
 

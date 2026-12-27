@@ -34,11 +34,14 @@ export function isSafeEntryPath(name: string): boolean {
 /**
  * Az ütközésvizsgálat kulcsa: két név, amelyet a macOS vagy a Windows egy fájlnak
  * vehet, azonos kulcsot kap. A sima kisbetűsítés ehhez kevés (`ß` = `ss`, `ς` = `σ`),
- * a kisbetű-nagybetű-kisbetű kör a `ẞ`-t is ide hozza. A kulcs szigorúbb lehet a
+ * a kisbetű-nagybetű-kisbetű kör a `ẞ`-t is ide hozza. A név végi pontot és szóközt a
+ * Windows elhagyja, ezért a kulcs egyik útszakaszban sem tartja meg; a csak pontból álló
+ * szakasz (a `.` célmappa) marad. A kulcs szigorúbb lehet a
  * fájlrendszernél: ilyenkor a kibontás hibával áll meg, nem ír felül.
  */
 export function collisionKey(path: string): string {
-  return path.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
+  const trimmed = path.replace(/([^/. ])[. ]+(?=\/|$)/g, "$1");
+  return trimmed.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
 }
 
 /**
