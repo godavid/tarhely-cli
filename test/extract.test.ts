@@ -92,6 +92,9 @@ describe("extractZip", () => {
         ["a/./b", "a/b"],
         ["é", "e\u0301"],
         ["ß.txt", "ss.txt"],
+        ["a.txt", "a.txt."],
+        ["a.txt", "a.txt "],
+        ["mappa./a.txt", "mappa/a.txt"],
         ["\u1e9e.txt", "ss.txt"],
         ["\u03c2", "\u03c3"]
       ] as const
