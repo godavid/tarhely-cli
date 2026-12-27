@@ -1,8 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TarhelyError } from "../src/errors.js";
 import { parseCli } from "../src/main.js";
@@ -92,5 +100,103 @@ describe("assertOutDirNotCommittable through a symlink", () => {
     const link = join(tempDir(), "link");
     symlinkSync(target, link);
     expect(() => assertOutDirNotCommittable(join(link, "out"))).not.toThrow();
+  });
+});
+
+// A letöltés és a diagnosztika által írt útvonalfajták, szintetikus nevekkel.
+const WRITTEN_PATHS = [
+  "index.jsonl",
+  "szemelyes/2026-01-01_000000012026010100000001_Pelda/meta.json",
+  "szemelyes/2026-01-01_000000012026010100000001_Pelda/hatarozat.pdf",
+  "szemelyes/2026-01-01_000000012026010100000001_Pelda/csomag.es3",
+  "szemelyes/2026-01-01_000000012026010100000001_Pelda/kibontva/melleklet/adat",
+  "szemelyes/2026-01-01_000000012026010100000001_Pelda/kibontva/.rejtett",
+  "login-hiba.png",
+  "login-hiba.aria.yaml"
+];
+
+function writeLikeTheTool(outDir: string): void {
+  for (const path of WRITTEN_PATHS) {
+    mkdirSync(dirname(join(outDir, path)), { recursive: true });
+    writeFileSync(join(outDir, path), "minta");
+  }
+}
+
+function committable(repo: string): string[] {
+  return execFileSync("git", ["status", "--porcelain", "-uall"], { cwd: repo, encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line !== "" && !line.endsWith(".gitignore"));
+}
+
+describe("assertOutDirNotCommittable against the paths the tool writes", () => {
+  it.each([
+    [".*\n!.gitignore\n"],
+    ["tarhely/*\n!tarhely/*.es3\n"],
+    ["*\n!*/\n!*.pdf\n"],
+    ["tarhely/*\n!tarhely/szemelyes/\n"],
+    ["*probe*\n"]
+  ])("refuses %j for both folders, and leaves no folder behind", (gitignore) => {
+    const repo = tempRepo(gitignore);
+    const outDir = join(repo, "tarhely");
+    expect(() => assertOutDirNotCommittable(outDir)).toThrow(/git-repóban van/);
+    expect(() => assertOutDirNotCommittable(outDir, "debug")).toThrow(/--debug-dir/);
+    expect(existsSync(outDir)).toBe(false);
+  });
+
+  it.each([
+    ["/tarhely/\n", "tarhely"],
+    ["tarhely\n", "tarhely"],
+    ["*\n", "tarhely"],
+    [".*\n!.gitignore\n", ".tarhely"],
+    ["/private/\n", "private/a/b"],
+    ["/:x/\n", ":x"]
+  ])("with %j, nothing written under %s can be committed", (gitignore, name) => {
+    const repo = tempRepo(gitignore);
+    const outDir = join(repo, name);
+    assertOutDirNotCommittable(outDir);
+    expect(existsSync(outDir)).toBe(false);
+    writeLikeTheTool(outDir);
+    expect(committable(repo)).toEqual([]);
+  });
+
+  it("refuses the work tree root even when every name is ignored", () => {
+    const repo = tempRepo("*\n!*.pdf\n");
+    expect(() => assertOutDirNotCommittable(repo)).toThrow(/git-repóban van/);
+  });
+
+  it("refuses an ignored folder that already holds a tracked file", () => {
+    const repo = tempRepo("/tarhely/\n");
+    mkdirSync(join(repo, "tarhely"));
+    writeFileSync(join(repo, "tarhely", "index.jsonl"), "{}\n");
+    execFileSync("git", ["add", "-f", "tarhely/index.jsonl"], { cwd: repo });
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(/git-repóban van/);
+  });
+});
+
+describe("assertOutDirNotCommittable when git cannot answer", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("refuses inside a repository with a broken config", () => {
+    const repo = tempRepo("/tarhely/\n");
+    appendFileSync(join(repo, ".git", "config"), "[broken\n");
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(/Nem tudtam/);
+  });
+
+  it("refuses when .git points nowhere", () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, ".git"), "gitdir: /nincs/ilyen/hely\n");
+    expect(() => assertOutDirNotCommittable(join(dir, "tarhely"))).toThrow(/Nem tudtam/);
+  });
+
+  it("refuses inside a repository when git cannot be started", () => {
+    const repo = tempRepo("/tarhely/\n");
+    vi.stubEnv("PATH", tempDir());
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(/Nem tudtam/);
+  });
+
+  it("still allows a folder with no .git above it when git cannot be started", () => {
+    const outDir = join(tempDir(), "tarhely");
+    vi.stubEnv("PATH", tempDir());
+    expect(() => assertOutDirNotCommittable(outDir)).not.toThrow();
   });
 });

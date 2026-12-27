@@ -1,10 +1,10 @@
 // Védelem az ellen, hogy a letöltött levelek egy git-repóba commitolhatók
-// legyenek: ha a kimeneti mappa egy munkafán belül van és nincs ignorálva,
-// a letöltés el sem indul.
+// legyenek: ha a kimeneti mappa egy munkafán belül van, és maga a mappa nincs
+// kizárva, a letöltés el sem indul.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 import { EXIT_CODES, TarhelyError } from "./errors.js";
 
@@ -17,22 +17,11 @@ export function assertOutDirNotCommittable(
   const existing = nearestExistingDir(absolute);
   // A symlinken át megadott útvonalat a git nem követi (128-as kód, „outside repository”
   // vagy „beyond a symbolic link”), ezért a legközelebbi létező szülőt feloldjuk.
-  const cwd = realpathSync(existing);
-  const real = join(cwd, relative(existing, absolute));
-  // Próbafájl a mappán belül: a könyvtárra vonatkozó minta (`/tarhely/`) akkor is
-  // illeszkedik, ha a mappa még nem létezik. A név kiterjesztés nélküli, hogy
-  // egy `*.jsonl`-szerű fájlminta ne adjon hamis biztonságot.
-  const probe = join(real, ".tarhely-cli-probe");
-  const check = git(cwd, ["check-ignore", "-q", "--", probe]);
-  // 0: ignorálva · 1: commitolható lenne · más: a git nem tudott dönteni
-  if (check.status === 0) return;
+  const real = join(realpathSync(existing), relative(existing, absolute));
+  const verdict = askGit(real);
+  if (verdict === "safe") return;
   const debug = kind === "debug";
-  if (check.status !== 1) {
-    // Csak akkor mehet át, ha bizonyosan nincs git-munkafa (vagy nincs git a gépen);
-    // munkafán belüli vagy ellenőrizhetetlen hiba esetén a letöltés nem indul el.
-    const inside = git(cwd, ["rev-parse", "--is-inside-work-tree"]);
-    const notRepo = inside.status !== 0 && !/dubious ownership/i.test(inside.stderr);
-    if (inside.status === null || notRepo || inside.stdout.trim() === "false") return;
+  if (verdict === "unknown") {
     throw new TarhelyError(
       EXIT_CODES.unknown,
       `Nem tudtam ellenőrizni, hogy ${debug ? "a --debug-dir" : "a letöltési"} mappa (${absolute}) ignorált-e a git-repóban: a letöltés biztonságból nem indul el.`,
@@ -48,6 +37,61 @@ export function assertOutDirNotCommittable(
   );
 }
 
+/**
+ * Magát a mappát kérdezi, nem egy benne lévő próbafájlt: a letöltött fájlok neve és
+ * kiterjesztése a portáltól jön, ezért egyetlen próbanév sem képviseli őket (`.*`,
+ * `!*.pdf`). Kizárt mappán belülre a git semmilyen `!` mintát nem enged vissza.
+ * A mappa ellenőrzés közben létezik (különben a git fájlnak venné), utána eltűnik.
+ */
+function askGit(dir: string): "safe" | "committable" | "unknown" {
+  let created: string | undefined;
+  try {
+    created = mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tree = git(dir, ["rev-parse", "--is-inside-work-tree", "--show-prefix"]);
+    // Git-válasz nélkül csak az mehet át, ami fölött sehol nincs `.git`. Ha van, a git
+    // bármilyen hibája (hiányzik, sérült repó) megállítja a letöltést.
+    if (tree.status !== 0) return hasDotGitAbove(dir) ? "unknown" : "safe";
+    const [inside, prefix] = tree.stdout.split("\n");
+    // A `.git` mappán belüli tartalom nem commitolható.
+    if (inside === "false") return "safe";
+    // A munkafa gyökerét nem lehet kizárni, egy `*` mintánál a git mégis annak jelzi.
+    if (inside !== "true" || !prefix) return "committable";
+    // 0: a mappa kizárt · 1: nem (vagy követett fájl van benne) · más: hiba
+    const check = git(dirname(dir), ["check-ignore", "-q", "--", `./${basename(dir)}`]);
+    if (check.status === 0) return "safe";
+    return check.status === 1 ? "committable" : "unknown";
+  } catch {
+    return "unknown";
+  } finally {
+    if (created !== undefined) removeEmptyDirs(dir, created);
+  }
+}
+
+/** A most létrehozott, üres mappák törlése a legmélyebbtől felfelé. */
+function removeEmptyDirs(deepest: string, first: string): void {
+  for (let current = deepest; current.length >= first.length; current = dirname(current)) {
+    try {
+      rmdirSync(current);
+    } catch {
+      return;
+    }
+  }
+}
+
+function hasDotGitAbove(path: string): boolean {
+  for (let current = path; ; current = dirname(current)) {
+    try {
+      lstatSync(join(current, ".git"));
+      return true;
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      // Ami nem olvasható, arról nem állítjuk, hogy nincs ott.
+      if (code !== "ENOENT" && code !== "ENOTDIR") return true;
+    }
+    if (dirname(current) === current) return false;
+  }
+}
+
 function nearestExistingDir(path: string): string {
   let current = path;
   while (!existsSync(current)) {
@@ -59,10 +103,9 @@ function nearestExistingDir(path: string): string {
 }
 
 interface GitResult {
-  /** A kilépési kód; null, ha a git nem indítható (nincs a gépen). */
+  /** A kilépési kód; null, ha a git nem indítható vagy jelzés állította le. */
   readonly status: number | null;
   readonly stdout: string;
-  readonly stderr: string;
 }
 
 function git(cwd: string, args: readonly string[]): GitResult {
@@ -70,24 +113,11 @@ function git(cwd: string, args: readonly string[]): GitResult {
     const stdout = execFileSync("git", [...args], {
       cwd,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["ignore", "pipe", "ignore"]
     });
-    return { status: 0, stdout, stderr: "" };
+    return { status: 0, stdout };
   } catch (error) {
-    const failure = error as {
-      status?: number | null;
-      code?: string;
-      stdout?: string;
-      stderr?: string;
-    };
-    // Nincs git a gépen (ENOENT): nincs mibe commitolni.
-    if (failure.code === "ENOENT") {
-      return { status: null, stdout: "", stderr: "" };
-    }
-    return {
-      status: typeof failure.status === "number" ? failure.status : 128,
-      stdout: String(failure.stdout ?? ""),
-      stderr: String(failure.stderr ?? "")
-    };
+    const { status } = error as { status?: number | null };
+    return { status: typeof status === "number" ? status : null, stdout: "" };
   }
 }
