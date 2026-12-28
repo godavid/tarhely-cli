@@ -118,7 +118,11 @@ igazítsd hozzá. Doksik között használati kérdésben (parancs, kapcsoló, J
   egyik sem, különben 2-es kód); fájlba vagy parancssori argumentumba soha
   (`src/store/credentials.ts`, `test/credentials.test.ts`).
 - **Letöltési mappa**: git-munkafán belüli, nem ignorált `--out` mappába a `download` nem ír,
-  1-es kóddal leáll (`src/outdir.ts`, `test/outdir.test.ts`). Másik repóban futva ezért
+  1-es kóddal leáll (`src/outdir.ts`, `test/outdir.test.ts`). Akkor is leáll, ha a mappa
+  fölötti `.gitignore` vagy az `info/exclude` nem olvasható. A környezet (`GIT_DIR`,
+  `GIT_WORK_TREE`) más repót is kijelölhet, ezért a mappa fölötti repót az őr név szerint is
+  megkérdezi (`--git-dir`, `--work-tree`), és mindkét válasznak engednie kell. Korlát: a külön git-mappás repót (`git --git-dir=… --work-tree=$HOME`
+  dotfiles-alias), ha a környezet nem jelöli ki, a mappából nem lehet észrevenni. Másik repóban futva ezért
   repón kívüli `--out` mappát adj meg (ebben a repóban az alap `tarhely/` ignorált). A
   letöltött mappák `0700`, a fájlok `0600` joggal jönnek létre (`src/tarhely/inbox.ts`,
   `src/store/index.ts`, `src/extract.ts`).

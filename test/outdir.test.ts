@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -33,6 +34,7 @@ function tempRepo(gitignore?: string): string {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -200,3 +202,65 @@ describe("assertOutDirNotCommittable when git cannot answer", () => {
     expect(() => assertOutDirNotCommittable(outDir)).not.toThrow();
   });
 });
+
+describe("assertOutDirNotCommittable with a foreign repository in the environment", () => {
+  function bareRepo(): string {
+    const dir = tempDir();
+    execFileSync("git", ["init", "-q", "--bare"], { cwd: dir });
+    return dir;
+  }
+
+  it("refuses a non-ignored work tree folder while GIT_DIR points to a bare repository", () => {
+    const repo = tempRepo();
+    vi.stubEnv("GIT_DIR", bareRepo());
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(TarhelyError);
+  });
+
+  it("refuses it while GIT_DIR and GIT_WORK_TREE point to another tree", () => {
+    const repo = tempRepo();
+    vi.stubEnv("GIT_DIR", join(tempRepo(), ".git"));
+    vi.stubEnv("GIT_WORK_TREE", tempDir());
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(TarhelyError);
+  });
+
+  it("refuses when a foreign ignore-all rule would answer for the folder", () => {
+    const repo = tempRepo();
+    const other = tempRepo();
+    writeFileSync(join(other, ".git/info/exclude"), "*\n");
+    vi.stubEnv("GIT_DIR", join(other, ".git"));
+    vi.stubEnv("GIT_WORK_TREE", dirname(repo));
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).toThrow(TarhelyError);
+  });
+
+  it("still refuses what only the repository from the environment would commit", () => {
+    const tree = tempDir();
+    vi.stubEnv("GIT_DIR", bareRepo());
+    vi.stubEnv("GIT_WORK_TREE", tree);
+    expect(() => assertOutDirNotCommittable(join(tree, "tarhely"))).toThrow(TarhelyError);
+  });
+
+  it("allows a folder both readings ignore", () => {
+    const repo = tempRepo("/tarhely/\n");
+    vi.stubEnv("GIT_DIR", bareRepo());
+    expect(() => assertOutDirNotCommittable(join(repo, "tarhely"))).not.toThrow();
+  });
+});
+
+// A root és a Windows az olvasási jog elvételét nem érvényesíti.
+describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "assertOutDirNotCommittable with an unreadable ignore file",
+  () => {
+    it.each([
+      [".gitignore", "data/.gitignore"],
+      ["info/exclude", ".git/info/exclude"]
+    ])("refuses when %s cannot be read", (_name, file) => {
+      const repo = tempRepo("tarhely/\n");
+      mkdirSync(join(repo, "data"));
+      writeFileSync(join(repo, file), "!tarhely\n");
+      chmodSync(join(repo, file), 0o000);
+      expect(() => assertOutDirNotCommittable(join(repo, "data", "tarhely"))).toThrow(
+        /Nem tudtam ellenőrizni/
+      );
+    });
+  }
+);
