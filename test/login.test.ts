@@ -69,6 +69,8 @@ interface FakeOptions {
   readonly blankLoads?: number;
   /** Egy lapnyitás ideje a vezérelt órán. */
   readonly gotoMs?: number;
+  /** Ennyivel később ér véget a szünet a kért időhöz képest. */
+  readonly pauseExtraMs?: number;
   /** A lapnyitás ezzel a hibával bukik. */
   readonly gotoError?: string;
   /** Melyik mező kitöltése bukjon el. */
@@ -118,7 +120,7 @@ function fakePage(options: FakeOptions = {}) {
     },
     waitForTimeout: async (ms: number) => {
       pauses.push(ms);
-      vi.setSystemTime(Date.now() + ms);
+      vi.setSystemTime(Date.now() + ms + (ms === 5000 ? (options.pauseExtraMs ?? 0) : 0));
     },
     waitForURL: async () => {},
     waitForLoadState: async () => {},
@@ -278,6 +280,17 @@ describe("loginToKau", () => {
       expect(pauses.filter((ms) => ms === 5000)).toHaveLength(opened - 1);
     }
   );
+
+  it("stops after the pause when the pause runs past the time limit", async () => {
+    const { page, gotos, pauses } = fakePage({
+      blankLoads: Number.POSITIVE_INFINITY,
+      gotoMs: 81_000,
+      pauseExtraMs: 1_500
+    });
+    await failureOf(login(page).done);
+    expect(gotos).toHaveLength(1);
+    expect(pauses.filter((ms) => ms === 5000)).toHaveLength(1);
+  });
 
   it("keeps URL queries out of the retry log and the thrown error", async () => {
     const { page } = fakePage({

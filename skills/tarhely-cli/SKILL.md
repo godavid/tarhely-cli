@@ -72,7 +72,7 @@ npx tarhely-cli forget --json --yes                 # CSAK a felhasználó kér�
   `download` idempotens (ugyanabba a mappába futtatva csak az újakat tölti le).
 - A `download` 1-es kóddal megáll, mielőtt belépne, ha az `--out` mappa egy git-munkafán
   belül van, és maga a mappa nincs a `.gitignore`-ban („git-repóban van” üzenet; a
-  `tarhely/*` vagy `.*` minta nem elég; követett fájlt tartalmazó mappa és git-hiba is
+  `tarhely/*` vagy (ponttal nem kezdődő mappánál) `.*` minta nem elég; követett fájlt tartalmazó mappa és git-hiba is
   megállítja), hogy a hatósági
   levelek ne kerülhessenek commitba. Agentként a munkakönyvtárad gyakran egy repó:
   ilyenkor kérdezd meg a felhasználót, hová töltsön (repón kívüli mappa, pl.
